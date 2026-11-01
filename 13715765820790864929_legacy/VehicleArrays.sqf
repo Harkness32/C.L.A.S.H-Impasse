@@ -68,6 +68,18 @@ va_pStaticAAClasses = [];
 va_pAAClasses = [];
 va_pSubmarineClasses = [];
 va_pDriverlessVehicles = [];
+// C.L.A.S.H.: classes a faction keeps for Eden and Zeus that the mission never
+// spawns. Hark, 2026-11-01: the AFRF BTR-60, BTR-70, BMP-1 and BMD-1, for peer
+// parity.
+ITW_CLASH_VehicleSpawnExclusions = (missionNamespace getVariable ["ITW_CLASH_VehicleSpawnExclusions",[
+    "HARK_AFRF_V_rhs_btr60_msv",
+    "HARK_AFRF_V_rhs_btr70_msv",
+    "HARK_AFRF_V_rhs_bmp1_msv",
+    "HARK_AFRF_V_rhs_bmp1d_msv",
+    "HARK_AFRF_V_rhs_bmd1",
+    "HARK_AFRF_V_rhs_bmd1p",
+    "HARK_AFRF_V_rhs_bmd1pk"
+]]) apply {toLowerANSI _x};
 va_pAllVehicles = [];
 
 va_eOfficerClasses = [];
@@ -223,8 +235,9 @@ private _customDLCs = [];
         private _exit = false;
         {
             if (_cfgName isEqualTo _x) exitWith {_exit = true};
-        } forEach ["vn_o_static_rsna75","CUP_WV_B_CRAM","CUP_WV_B_RAM_Launcher","CUP_WV_B_SS_Launcher"];        
+        } forEach ["vn_o_static_rsna75","CUP_WV_B_CRAM","CUP_WV_B_RAM_Launcher","CUP_WV_B_SS_Launcher"];
         if (_exit) exitWith {};
+        if ((toLowerANSI _cfgName) in ITW_CLASH_VehicleSpawnExclusions) exitWith {};
         
         {
             if (_cfgName isKindOf _x) exitWith {_exit = true};
@@ -1248,18 +1261,22 @@ ITW_CLASH_PlayerFuelClasses = +va_pFuelClasses;
 ITW_CLASH_EnemyFuelClasses = +va_eFuelClasses;
 ITW_CLASH_PlayerRepairClasses = +va_pRepairClasses;
 ITW_CLASH_EnemyRepairClasses = +va_eRepairClasses;
-ITW_CLASH_PlayerAmmoHeloClasses = va_pHeliClasses select {
-    private _class = if (_x isEqualType []) then {_x#0} else {_x};
-    private _cfg = configFile >> "CfgVehicles" >> _class;
-    getNumber (_cfg >> "transportAmmo") > 100
-    || {getNumber (_cfg >> "slingLoadMaxCargoMass") > 0}
+// An ammo sling needs a transport that can lift the box. The ammo boxes weigh
+// 1500 kg: a sling rating alone let a Little Bird or an attack helicopter roll
+// the job.
+ITW_CLASH_AmmoHeloMinSling = missionNamespace getVariable ["ITW_CLASH_AmmoHeloMinSling",1500];
+private _fnClashAmmoHelos = {
+    params ["_all","_transports"];
+    private _lift = _transports apply {if (_x isEqualType []) then {_x#0} else {_x}};
+    _all select {
+        private _class = if (_x isEqualType []) then {_x#0} else {_x};
+        private _cfg = configFile >> "CfgVehicles" >> _class;
+        getNumber (_cfg >> "transportAmmo") > 100
+        || {_class in _lift && {getNumber (_cfg >> "slingLoadMaxCargoMass") >= ITW_CLASH_AmmoHeloMinSling}}
+    }
 };
-ITW_CLASH_EnemyAmmoHeloClasses = va_eHeliClasses select {
-    private _class = if (_x isEqualType []) then {_x#0} else {_x};
-    private _cfg = configFile >> "CfgVehicles" >> _class;
-    getNumber (_cfg >> "transportAmmo") > 100
-    || {getNumber (_cfg >> "slingLoadMaxCargoMass") > 0}
-};
+ITW_CLASH_PlayerAmmoHeloClasses = [va_pHeliClasses,va_pHeliClassesTransport] call _fnClashAmmoHelos;
+ITW_CLASH_EnemyAmmoHeloClasses = [va_eHeliClasses,va_eHeliClassesTransport] call _fnClashAmmoHelos;
 
 // GROUND_ATTACK_LIGHT / CAS_AIRCRAFT export.
 //

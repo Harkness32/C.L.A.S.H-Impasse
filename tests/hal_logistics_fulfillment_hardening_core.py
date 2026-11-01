@@ -53,13 +53,15 @@ def test_checkbook_provider_availability_matches_native_busy_unable_fuel_rules()
 
 def test_air_ammo_pool_includes_sling_capable_utility_helicopters():
     text = mission("VehicleArrays.sqf")
-    export = text.split("ITW_CLASH_PlayerAmmoHeloClasses =", 1)[1].split(
+    export = text.split("ITW_CLASH_AmmoHeloMinSling =", 1)[1].split(
         "ITW_CLASH_CapabilityPoolsReady = true;", 1
     )[0]
 
-    assert export.count('"slingLoadMaxCargoMass"') == 2
-    assert export.count('"transportAmmo"') == 2
-    assert "|| {getNumber" in export
+    assert export.count('"slingLoadMaxCargoMass"') == 1
+    assert export.count('"transportAmmo"') == 1
+    assert ">= ITW_CLASH_AmmoHeloMinSling" in export
+    assert "[va_pHeliClasses,va_pHeliClassesTransport] call _fnClashAmmoHelos" in export
+    assert "[va_eHeliClasses,va_eHeliClassesTransport] call _fnClashAmmoHelos" in export
 
 
 def test_open_player_ammo_demand_uses_real_native_execution_not_supported_bookkeeping():
