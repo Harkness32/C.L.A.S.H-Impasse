@@ -65,8 +65,8 @@ def row(flavor: str) -> str:
 
 
 def test_versions():
-    assert "ITW_CLASH_SupportsVersion = 10;" in raw("ITW_CLASH_Supports.sqf")
-    assert "ITW_CLASH_SupportsAirborneVersion = 3;" in raw("ITW_CLASH_SupportsAirborne.sqf")
+    assert "ITW_CLASH_SupportsVersion = 13;" in raw("ITW_CLASH_Supports.sqf")
+    assert "ITW_CLASH_SupportsAirborneVersion = 6;" in raw("ITW_CLASH_SupportsAirborne.sqf")
     assert "ITW_CLASH_SupportsDebugVersion = 2;" in raw("ITW_CLASH_SupportsDebug.sqf")
     # v6 (2026-10-17) moved the C-RAM with the rear base; v5's detection is unchanged.
     assert int(re.search(r"ITW_CLASH_RearBaseCRAMVersion = (\d+);", raw("ITW_CLASH_RearBaseCRAM.sqf")).group(1)) >= 5
@@ -208,9 +208,10 @@ def test_a_delivery_runs_its_own_executor():
 # ------------------------------------------------------ the vehicle carrier
 
 
-def test_the_carrier_is_found_by_what_it_can_carry_blackfish_first():
+def test_the_carrier_is_found_by_what_it_can_carry_and_is_the_sides_own():
     source = raw("ITW_CLASH_Supports.sqf")
-    assert '["ITW_CLASH_SupportsVehicleCarrierClasses",["B_T_VTOL_01_vehicle_F"]]' in source
+    assert "ITW_CLASH_SupportsVehicleCarrierClasses" not in source
+    assert "B_T_VTOL_01" not in source
     carrier = function_body(CORE, "ITW_CLASH_Supports_fnc_IsCarrier")
     assert '_class isKindOf "Air"' in carrier
     assert 'isClass (configFile >> "CfgVehicles" >> _class >> "VehicleTransport" >> "Carrier")' in carrier
@@ -219,9 +220,9 @@ def test_the_carrier_is_found_by_what_it_can_carry_blackfish_first():
     assert 'case "VIV": {_classes select {[_x] call ITW_CLASH_Supports_fnc_IsCarrier}};' in classes
     pick = function_body(CORE, "ITW_CLASH_Supports_fnc_PickClass")
     viv = pick[pick.index('case "VIV": {'):pick.index('case "HELI";')]
-    # v8 (Hark 1A): the preferred carrier first, the side's own if it lists
-    # it, then the preferred class anyway, and only then the side's lifters.
-    assert viv.index("private _own = _preferred select {_x in _classes};") < viv.index("[_preferred#0,\"\"]") < viv.index("CarrierLoad")
+    assert "_classes - ITW_CLASH_SupportsUnfitCarriers" in viv
+    assert "ITW_CLASH_Supports_fnc_CarrierLoad" in viv
+    assert '"DESCEND"' in viv
 
 
 def test_the_vehicle_flies_inside_the_carrier_and_leaves_it_over_the_zone():
@@ -231,14 +232,16 @@ def test_the_vehicle_flies_inside_the_carrier_and_leaves_it_over_the_zone():
     assert "private _fits = (_carrier canVehicleCargo _candidate) param [0,false];" in load
     assert "if (_fits && {_carrier setVehicleCargo _candidate}) exitWith {_car = _candidate};" in load
     assert "{deleteVehicle _x} forEach (crew _candidate);" in load
-    assert "_car allowDamage false;" in load and "_car lock 2;" in load
+    assert "ITW_CLASH_SupportsAirborne_fnc_SecureVehicle" in load
+    secure = function_body(AIRBORNE, "ITW_CLASH_SupportsAirborne_fnc_SecureVehicle")
+    assert "_car allowDamage false;" in secure and "_car lock 2;" in secure
     vehicle = function_body(AIRBORNE, "ITW_CLASH_SupportsAirborne_fnc_RunVehicle")
     for needle in [
         "ITW_CLASH_Supports_fnc_SpawnAircraft) params [\"_veh\",\"_group\"];",
-        "call ITW_CLASH_SupportsAirborne_fnc_LoadVehicle) params [\"_car\",\"_crew\",\"_tried\"];",
+        "call ITW_CLASH_SupportsAirborne_fnc_LoadVehicle) params [\"_loaded\",\"_loadedCrew\",\"_loadTried\"];",
         '["REVOKED","NO_VEHICLE_FIT"]',
         "private _lead = ((speed _veh) / 3.6) * ITW_CLASH_SupportsVehicleDropLeadSeconds;",
-        "private _unloaded = objNull setVehicleCargo _car;",
+        "_unloaded = objNull setVehicleCargo _car;",
         'if (alive _car && {isNull (attachedTo _car)} && {((getPos _car)#2) > 20}) then {',
         "[_car] spawn ITW_FncVehicleHalo;",
         '[_support,_car,_crew,"landed"] spawn ITW_CLASH_SupportsAirborne_fnc_VehicleHandOff;',

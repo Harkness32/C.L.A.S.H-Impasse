@@ -8,7 +8,7 @@ if (isNil "ITW_CLASH_Supports_fnc_SpawnAircraft") exitWith {
 };
 
 ITW_CLASH_SupportsAirborneStarted = true;
-ITW_CLASH_SupportsAirborneVersion = 3;
+ITW_CLASH_SupportsAirborneVersion = 6;
 ITW_CLASH_SupportsAirborneReady = false;
 
 /*
@@ -43,7 +43,7 @@ ITW_CLASH_SupportsAirborneReady = false;
 
     v2 (2026-10-17): the vehicle is no longer the plane drop's add-on built
     out of thin air at release; it is its own support (fnc_RunVehicle),
-    carried inside the aircraft that drops it, the Blackfish by default.
+    carried inside the aircraft that drops it, the side's own carrier.
     Neither has flown in a game yet: no drop was ever affordable before the
     core's v7, so read the airborne lines of the first runs and the console
     tests (ITW_CLASH_SupportsDebug.sqf) as the first evidence.
@@ -58,8 +58,8 @@ ITW_CLASH_SupportsAirborneReady = false;
         (passenger-reassigned), any man out before the jump is named
         (passenger-out-early), and so is the aircraft touching the ground
         before it (touched-down). Their own behaviour comes back at the jump.
-      - Delivery tries the side's cars, then its APCs, then its tanks, in a
-        random order within each (the core's DeliveryTiers).
+      - Delivery tries the side's fighting APCs and IFVs in a random order
+        (v6, the core's DeliveryVehicles).
 
     Every number below is a placeholder for calibration.
 */
@@ -95,6 +95,8 @@ ITW_CLASH_SupportsVehicleDropHeight = missionNamespace getVariable ["ITW_CLASH_S
 ITW_CLASH_SupportsVehicleDropSpeed = missionNamespace getVariable ["ITW_CLASH_SupportsVehicleDropSpeed",70];
 ITW_CLASH_SupportsVehicleDropLeadSeconds = missionNamespace getVariable ["ITW_CLASH_SupportsVehicleDropLeadSeconds",2.5];
 ITW_CLASH_SupportsVehicleDropTries = missionNamespace getVariable ["ITW_CLASH_SupportsVehicleDropTries",4];
+// v5: where a transport plane's vehicle appears, from the plane's centre.
+ITW_CLASH_SupportsVehicleAirdropOffset = missionNamespace getVariable ["ITW_CLASH_SupportsVehicleAirdropOffset",[0,-30,-12]];
 ITW_CLASH_SupportsVehicleDropFallWait = missionNamespace getVariable ["ITW_CLASH_SupportsVehicleDropFallWait",180];
 
 ITW_CLASH_SupportsAirborne_fnc_Log = {
@@ -433,8 +435,8 @@ ITW_CLASH_SupportsAirborne_fnc_VehicleHandOff = {
 };
 
 /*
-    v2. The vehicle, inside the carrier. One of the side's own cars at a
-    time, in the order given (v3: cars, then APCs, then tanks), built crewed by Impasse's own factory at the
+    v2. The vehicle, inside the carrier. One of the side's own vehicles at a
+    time, in the order given, built crewed by Impasse's own factory at the
     origin and loaded into the carrier in flight (setVehicleCargo); the first
     that fits goes, up to VehicleDropTries, and one that does not fit is
     removed with its crew. Locked and undamageable until it is down, so
@@ -461,6 +463,11 @@ ITW_CLASH_SupportsAirborne_fnc_LoadVehicle = {
         deleteVehicle _candidate;
     } forEach _cars;
     if (isNull _car) exitWith {[objNull,grpNull,_tried]};
+    [_support,_car,_tried] call ITW_CLASH_SupportsAirborne_fnc_SecureVehicle
+};
+
+ITW_CLASH_SupportsAirborne_fnc_SecureVehicle = {
+    params ["_support","_car","_tried"];
     private _crew = group (driver _car);
     if (isNull _crew) then {_crew = group ((crew _car) param [0,objNull])};
     _car allowDamage false;
@@ -476,14 +483,55 @@ ITW_CLASH_SupportsAirborne_fnc_LoadVehicle = {
 };
 
 /*
+    v5 (Hark, 2026-11-01, after Antistasi's common_paradropVehicle). A transport
+    plane has no usable cargo bay: the engine fits a flatbed in a C-130 and
+    nothing armed. So nothing rides inside it. At the release point the vehicle
+    is built crewed at the origin, put behind and below the plane, and given a
+    fifth of its speed. The first of the side's vehicles within the plane's
+    rated load goes, up to VehicleDropTries.
+    Returns [vehicle, crew group, classes tried].
+*/
+ITW_CLASH_SupportsAirborne_fnc_AirdropVehicle = {
+    params ["_support","_carrier","_cars"];
+    private _side = _support get "side";
+    ([_side] call ITW_CLASH_Checkbook_fnc_GetCrewTypes) params [["_crewTypes",[]],["_unitTypes",[]]];
+    private _origin = _support get "origin";
+    private _ground = [_origin#0,_origin#1,0];
+    private _load = [typeOf _carrier] call ITW_CLASH_Supports_fnc_CarrierLoad;
+    private _tried = [];
+    private _car = objNull;
+    {
+        if ((count _tried) >= ITW_CLASH_SupportsVehicleDropTries) exitWith {};
+        private _carClass = _x;
+        _tried pushBack _carClass;
+        private _candidate = [[_carClass],_crewTypes,_unitTypes,_side,_ground,-1] call ITW_AtkSpawnVeh;
+        if (isNull _candidate) then {continue};
+        if ((getMass _candidate) <= _load) exitWith {_car = _candidate};
+        {deleteVehicle _x} forEach (crew _candidate);
+        deleteVehicle _candidate;
+    } forEach _cars;
+    if (isNull _car) exitWith {[objNull,grpNull,_tried]};
+    ([_support,_car,_tried] call ITW_CLASH_SupportsAirborne_fnc_SecureVehicle) params ["_secured","_crew"];
+    _car allowCrewInImmobile true;
+    private _velocity = velocity _carrier;
+    _car setDir getDir _carrier;
+    _car setPosASL (_carrier modelToWorldWorld ITW_CLASH_SupportsVehicleAirdropOffset);
+    _car setVelocity [(_velocity#0) * 0.2,(_velocity#1) * 0.2,-1];
+    [_car,_crew,_tried]
+};
+
+/*
     v2. Vehicle delivery, a support of its own (the core's VEHICLE_DROP). The
-    carrier (the Blackfish by default) spawns on the run-in with the vehicle
+    carrier (the side's strongest lifter) spawns on the run-in with the vehicle
     already inside it, flies one straight line through the zone at
     VehicleDropHeight, and lets the vehicle go VehicleDropLeadSeconds of
     flight short of the zone (objNull setVehicleCargo). A vehicle unloaded
     in the air gets the engine's own cargo parachute; if a second later
     nothing holds it, Impasse's vehicle parachute does, from where it is
     (ITW_FncVehicleHalo). Down and settled, its crew goes to HAL.
+
+    v5: a transport plane flies the same line with nothing aboard, and the
+    vehicle appears at the release point (fnc_AirdropVehicle).
 
     Money as the drops: delivered or lost is spent, a run that breaks off
     with the carrier alive is refunded and its vehicle, never down, removed.
@@ -503,9 +551,9 @@ ITW_CLASH_SupportsAirborne_fnc_RunVehicle = {
     if (_dz isEqualTo []) exitWith {["REVOKED","NO_DZ"]};
     private _spawn = _support get "spawn";
     if (_spawn isEqualTo [] || {(_support get "origin") isEqualTo []}) exitWith {["REVOKED","NO_ORIGIN"]};
-    // v3: cars, then APCs, then tanks, in a random order within each.
-    private _cars = [];
-    {_cars append (_x call BIS_fnc_arrayShuffle)} forEach ([_side] call ITW_CLASH_Supports_fnc_DeliveryTiers);
+    // v6: the side's fighting APCs and IFVs, each with the same chance.
+    private _airdrop = [_class] call ITW_CLASH_Supports_fnc_IsAirdropPlane;
+    private _cars = ([_side,_airdrop] call ITW_CLASH_Supports_fnc_DeliveryVehicles) call BIS_fnc_arrayShuffle;
     if (_cars isEqualTo []) exitWith {["REVOKED","NO_VEHICLE_FIT"]};
 
     private _heading = _spawn getDir _dz;
@@ -514,16 +562,27 @@ ITW_CLASH_SupportsAirborne_fnc_RunVehicle = {
         ITW_CLASH_Supports_fnc_SpawnAircraft) params ["_veh","_group"];
     if (isNull _veh) exitWith {["REVOKED","SPAWN_FAILED"]};
     [_veh] call ITW_CLASH_Supports_fnc_StripAirToAir;
-    ([_support,_veh,_cars] call ITW_CLASH_SupportsAirborne_fnc_LoadVehicle) params ["_car","_crew","_tried"];
-    if (isNull _car) exitWith {
+    private _car = objNull;
+    private _crew = grpNull;
+    private _tried = [];
+    if (!_airdrop) then {
+        ([_support,_veh,_cars] call ITW_CLASH_SupportsAirborne_fnc_LoadVehicle) params ["_loaded","_loadedCrew","_loadTried"];
+        _car = _loaded;
+        _crew = _loadedCrew;
+        _tried = _loadTried;
+    };
+    if (!_airdrop && {isNull _car}) exitWith {
         ["vehicle-unfit",[_id,_sign,_class,_tried]] call ITW_CLASH_SupportsAirborne_fnc_Log;
+        ITW_CLASH_SupportsUnfitCarriers pushBackUnique _class;
         [_veh,_group] call ITW_CLASH_Supports_fnc_Despawn;
         ["REVOKED","NO_VEHICLE_FIT"]
     };
-    ["vehicle-loaded",[
-        _id,_sign,_class,typeOf _car,{alive _x} count (crew _car),_dz apply {round _x},
-        round (_spawn distance2D _dz),round ((_support get "aim") distance2D _dz),count _tried
-    ]] call ITW_CLASH_SupportsAirborne_fnc_Log;
+    if (!_airdrop) then {
+        ["vehicle-loaded",[
+            _id,_sign,_class,typeOf _car,{alive _x} count (crew _car),_dz apply {round _x},
+            round (_spawn distance2D _dz),round ((_support get "aim") distance2D _dz),count _tried
+        ]] call ITW_CLASH_SupportsAirborne_fnc_Log;
+    };
 
     // One straight line through the zone and on past it.
     _veh flyInHeight _height;
@@ -541,7 +600,7 @@ ITW_CLASH_SupportsAirborne_fnc_RunVehicle = {
     while {_result isEqualTo []} do {
         sleep 0.1;
         if (!alive _veh || {!canMove _veh} || {isNull driver _veh}) exitWith {_result = ["LOST","aircraft-lost"]};
-        if (!alive _car) exitWith {_result = ["LOST","cargo-lost"]};
+        if (!_airdrop && {!alive _car}) exitWith {_result = ["LOST","cargo-lost"]};
         if (time > _deadline) exitWith {_result = ["BREAKOFF","never-reached"]};
         ([getPosATL _veh,_dz,_heading] call ITW_CLASH_Supports_fnc_AlongCross) params ["_along","_cross"];
         if (!_flared && {_along <= ITW_CLASH_SupportsAirborneFlareRange}) then {
@@ -558,11 +617,23 @@ ITW_CLASH_SupportsAirborne_fnc_RunVehicle = {
 
     switch (_result#0) do {
         case "RELEASE": {
-            private _unloaded = objNull setVehicleCargo _car;
+            private _unloaded = false;
+            if (_airdrop) then {
+                ([_support,_veh,_cars] call ITW_CLASH_SupportsAirborne_fnc_AirdropVehicle) params ["_dropped","_droppedCrew","_dropTried"];
+                _car = _dropped;
+                _crew = _droppedCrew;
+                _tried = _dropTried;
+                _unloaded = !isNull _car;
+                if (!_unloaded) then {ITW_CLASH_SupportsUnfitCarriers pushBackUnique _class};
+            } else {
+                _unloaded = objNull setVehicleCargo _car;
+            };
             if (!_unloaded) exitWith {
-                ["vehicle-unload-failed",[_id,_sign,_class,typeOf _car]] call ITW_CLASH_SupportsAirborne_fnc_Log;
-                {deleteVehicle _x} forEach (crew _car);
-                deleteVehicle _car;
+                ["vehicle-unload-failed",[_id,_sign,_class,_tried]] call ITW_CLASH_SupportsAirborne_fnc_Log;
+                if (!isNull _car) then {
+                    {deleteVehicle _x} forEach (crew _car);
+                    deleteVehicle _car;
+                };
                 _result = ["BREAKOFF","unload-failed"];
             };
             sleep 1;

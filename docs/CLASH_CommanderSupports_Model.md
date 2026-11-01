@@ -295,7 +295,7 @@ UAV looks.
 | Hit an area | Carpet | Strike pass (bomber) | Any status but lost | On |
 | Land | Helicopter airborne | Drop run | Drop zone Recent contact or Recently cleared | On |
 | Land | Plane troops | Drop run | As above | On |
-| Deliver | Vehicle delivery (v7: its own support, carried inside a Blackfish) | Delivery run | As above | On |
+| Deliver | Vehicle delivery (v7: its own support, carried inside the side's own carrier) | Delivery run | As above | On |
 
 Three delivery routines carry seven flavors, in three families since v7: strikes
 and the UAV; paradrops; vehicle delivery (6.7). A new flavor is a registry row
@@ -887,17 +887,19 @@ The setup delay is varied per request (45 to 120 s) and never announced.
   three counts. Boarding cannot overfill: a man without a seat is deleted at the
   base.
 - **Plane:** CARELESS with a `flyInHeightASL` floor at 250 m above the drop zone.
-  Same jump. No vehicle add-on since v7. A side that lists no troop plane flies
-  `ITW_CLASH_SupportsPlaneTroopClasses` (v8, Hark 3A: the Blackfish's infantry
-  variant, `B_T_VTOL_01_infantry_F`); neither side here lists one.
+  Same jump. No vehicle add-on since v7. A side that lists no troop plane does
+  not fly this drop (v11: the Blackfish fallback was a testing variable).
 - **Vehicle delivery (airborne v2, its own support):**
-  - **Carrier:** `ITW_CLASH_SupportsVehicleCarrierClasses` first (the
-    Blackfish, `B_T_VTOL_01_vehicle_F`) for both sides, whether or not the side
-    lists it (v8, Hark 1A); else the side's own aircraft that carry vehicles
-    inside (config `VehicleTransport >> Carrier`), the strongest lifter. Neither
-    side lists the Blackfish, so v7 flew GUER's Ghost Hawk and would have flown
-    WEST's Huron. An empty list goes back to the side's own. From the side's rear
-    base: a VTOL needs no runway.
+  - **Carrier:** the side's own aircraft that carry vehicles inside (config
+    `VehicleTransport >> Carrier`), the strongest lifter first (v11). A carrier
+    that loads none of the vehicles tried joins
+    `ITW_CLASH_SupportsUnfitCarriers` for the mission; with none left the side
+    stays home. It spawns on the run-in, so it needs no runway.
+  - **Transport planes (airborne v5):** a fixed-wing transport goes first and
+    carries nothing. At the release point the vehicle is built crewed, put
+    behind and below the plane and parachuted, as Antistasi does. It takes the
+    side's fighting APCs and IFVs within the plane's rated load, at random: no
+    cars, no tanks, nothing medical, logistic or anti-air (v13).
   - **Vehicle (v8, Hark 2B):** the side's armed and dual-role cars, then its
     APCs, then its tanks, in a random order within each, each only if the
     engine can carry it at all (`VehicleTransport >> Cargo >>

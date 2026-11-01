@@ -48,59 +48,84 @@ AIRBORNE = code_text(raw("ITW_CLASH_SupportsAirborne.sqf"))
 
 
 def test_versions():
-    assert "ITW_CLASH_SupportsVersion = 10;" in raw("ITW_CLASH_Supports.sqf")
-    assert "ITW_CLASH_SupportsAirborneVersion = 3;" in raw("ITW_CLASH_SupportsAirborne.sqf")
+    assert "ITW_CLASH_SupportsVersion = 13;" in raw("ITW_CLASH_Supports.sqf")
+    assert "ITW_CLASH_SupportsAirborneVersion = 6;" in raw("ITW_CLASH_SupportsAirborne.sqf")
 
 
 # ------------------------------------------------------------ 1A the carrier
 
 
-def test_the_blackfish_comes_before_the_sides_own_carriers():
+def test_each_side_flies_its_own_carrier_never_a_fallback():
+    # Hark, 2026-11-01: the Blackfish was a testing variable.
     pick = function_body(CORE, "ITW_CLASH_Supports_fnc_PickClass")
     viv = pick[pick.index('case "VIV": {'):pick.index('case "HELI";')]
-    own = viv.index('if (_own isNotEqualTo []) exitWith {[_own#0,""]};')
-    preferred = viv.index('if (_preferred isNotEqualTo []) exitWith {[_preferred#0,""]};')
-    lifters = viv.index("CarrierLoad")
-    assert own < preferred < lifters
+    assert "_preferred" not in viv
+    assert '["","NO_AIRCRAFT"]' in viv
+
+
+def test_a_carrier_that_loads_nothing_is_not_spawned_again():
+    run = function_body(AIRBORNE, "ITW_CLASH_SupportsAirborne_fnc_RunVehicle")
+    assert "ITW_CLASH_SupportsUnfitCarriers pushBackUnique _class;" in run
+    assert run.index('"vehicle-unfit"') < run.index("ITW_CLASH_SupportsUnfitCarriers pushBackUnique _class;")
+    assert 'ITW_CLASH_SupportsUnfitCarriers = [];' in raw("ITW_CLASH_Supports.sqf")
 
 
 def test_model_carrier_order():
-    def pick(preferred, side_carriers, loads):
-        own = [c for c in preferred if c in side_carriers]
-        if own:
-            return own[0]
-        if preferred:
-            return preferred[0]
-        if side_carriers:
-            return max(side_carriers, key=lambda c: loads[c])
-        return ""
-    loads = {"ghosthawk": 2000, "huron": 10000, "blackfish": 30000}
-    # 2026-10-17: neither side lists the Blackfish.
-    assert pick(["blackfish"], ["ghosthawk"], loads) == "blackfish"
-    assert pick(["blackfish"], ["huron", "ghosthawk"], loads) == "blackfish"
-    # A host who empties the list gets the side's own strongest lifter.
-    assert pick([], ["huron", "ghosthawk"], loads) == "huron"
-    assert pick([], [], loads) == ""
+    def pick(side_carriers, unfit, loads, planes):
+        usable = [c for c in side_carriers if c not in unfit]
+        key = lambda c: loads[c] + (1000000 if c in planes else 0)
+        return max(usable, key=key) if usable else ""
+    loads = {"osprey": 200000, "hercules": 28000, "chinook": 9000}
+    planes = ["hercules"]
+    assert pick(["hercules", "osprey", "chinook"], [], loads, planes) == "hercules"
+    assert pick(["hercules", "osprey", "chinook"], ["hercules"], loads, planes) == "osprey"
+    assert pick(["osprey"], ["osprey"], loads, planes) == ""
+    assert pick([], [], loads, planes) == ""
+
+
+def test_a_transport_plane_drops_a_vehicle_it_never_carried():
+    # Hark, 2026-11-01, after Antistasi: the vehicle appears at the release.
+    run = function_body(AIRBORNE, "ITW_CLASH_SupportsAirborne_fnc_RunVehicle")
+    assert "private _airdrop = [_class] call ITW_CLASH_Supports_fnc_IsAirdropPlane;" in run
+    assert "[_side,_airdrop] call ITW_CLASH_Supports_fnc_DeliveryVehicles" in run
+    assert run.index('case "RELEASE": {') < run.index("ITW_CLASH_SupportsAirborne_fnc_AirdropVehicle")
+    assert "if (!_airdrop && {!alive _car}) exitWith" in run
+    drop = function_body(AIRBORNE, "ITW_CLASH_SupportsAirborne_fnc_AirdropVehicle")
+    assert "(getMass _candidate) <= _load" in drop
+    assert "_car allowCrewInImmobile true;" in drop
+    assert "ITW_CLASH_SupportsVehicleAirdropOffset" in drop
+    assert "_car setVelocity [(_velocity#0) * 0.2,(_velocity#1) * 0.2,-1];" in drop
+    plane = function_body(CORE, "ITW_CLASH_Supports_fnc_IsAirdropPlane")
+    assert '"vtol") == 0' in plane
+    pick = function_body(CORE, "ITW_CLASH_Supports_fnc_PickClass")
+    viv = pick[pick.index('case "VIV": {'):pick.index('case "HELI";')]
+    assert "ITW_CLASH_Supports_fnc_IsAirdropPlane" in viv
 
 
 # ------------------------------------------------- 2B what can be delivered
 
 
-def test_delivery_is_cars_then_apcs_then_tanks_that_can_be_carried():
-    tiers = function_body(CORE, "ITW_CLASH_Supports_fnc_DeliveryTiers")
-    assert '["Car","Apc","Tank"] apply {' in tiers
-    assert '} forEach ["ClassesAttack","ClassesDual"];' in tiers
-    assert 'getNumber (configFile >> "CfgVehicles" >> _class >> "VehicleTransport" >> "Cargo" >> "canBeTransported") == 1' in tiers
-    assert '_class isKindOf "LandVehicle"' in tiers
+def test_delivery_is_fighting_apcs_and_ifvs_only():
+    # Hark, 2026-11-01: no cars, no tanks, no AMPV medical.
+    vehicles = function_body(CORE, "ITW_CLASH_Supports_fnc_DeliveryVehicles")
+    assert 'missionNamespace getVariable [_prefix + "Apc" + _x,[]]' in vehicles
+    assert '} forEach ["ClassesAttack","ClassesDual"];' in vehicles
+    assert '"Car"' not in vehicles and '"Tank"' not in vehicles
+    assert "!(_class in _airDefence)" in vehicles
+    assert "[_class] call ITW_CLASH_Supports_fnc_IsFightingAPC" in vehicles
+    assert '_anyVehicle || {getNumber (configFile >> "CfgVehicles" >> _class >> "VehicleTransport" >> "Cargo" >> "canBeTransported") == 1}' in vehicles
+    fighting = function_body(CORE, "ITW_CLASH_Supports_fnc_IsFightingAPC")
+    for needle in ['"apc" in _category', '"ifv" in _category', '"attendant"', '"engineer"', '"artilleryScanner"', '"transportRepair"']:
+        assert needle in fighting, needle
     classes = function_body(CORE, "ITW_CLASH_Supports_fnc_Classes")
     assert 'if (_kind isEqualTo "DELIVERY") exitWith {' in classes
-    assert "([_side] call ITW_CLASH_Supports_fnc_DeliveryTiers)" in classes
+    assert "[_side,_planes isNotEqualTo []] call ITW_CLASH_Supports_fnc_DeliveryVehicles" in classes
 
 
-def test_the_run_tries_in_tier_order_shuffled_within_each():
+def test_the_run_gives_every_vehicle_the_same_chance():
     run = function_body(AIRBORNE, "ITW_CLASH_SupportsAirborne_fnc_RunVehicle")
-    assert "{_cars append (_x call BIS_fnc_arrayShuffle)} forEach ([_side] call ITW_CLASH_Supports_fnc_DeliveryTiers);" in run
-    assert '[_side,"CAR"] call ITW_CLASH_Supports_fnc_Classes' not in run
+    assert "private _cars = ([_side,_airdrop] call ITW_CLASH_Supports_fnc_DeliveryVehicles) call BIS_fnc_arrayShuffle;" in run
+    assert "DeliveryTiers" not in run
     load = function_body(AIRBORNE, "ITW_CLASH_SupportsAirborne_fnc_LoadVehicle")
     assert "} forEach _cars;" in load
     assert "BIS_fnc_arrayShuffle" not in load
@@ -118,13 +143,12 @@ def test_a_side_with_nothing_to_carry_is_never_offered_a_delivery():
 # ------------------------------------------------------- 3A the troop plane
 
 
-def test_a_side_without_a_troop_plane_flies_the_preferred_one():
+def test_a_side_without_a_troop_plane_does_not_fly_the_drop():
     source = raw("ITW_CLASH_Supports.sqf")
-    assert '["ITW_CLASH_SupportsPlaneTroopClasses",["B_T_VTOL_01_infantry_F"]]' in source
+    assert "ITW_CLASH_SupportsPlaneTroopClasses" not in source
     pick = function_body(CORE, "ITW_CLASH_Supports_fnc_PickClass")
     plane = pick[pick.index('case "HELI";'):]
-    assert 'if (_carriers isEqualTo [] && {_kind isEqualTo "PLANE"}) then {' in plane
-    assert plane.index("ITW_CLASH_SupportsPlaneTroopClasses select") < plane.index('if (_carriers isEqualTo []) exitWith {["","NO_AIRCRAFT"]};')
+    assert 'if (_carriers isEqualTo []) exitWith {["","NO_AIRCRAFT"]};' in plane
     assert "planeTroop=%46" in source
 
 

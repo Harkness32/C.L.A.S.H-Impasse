@@ -8,7 +8,7 @@ if (isNil "ITW_CLASH_Knowledge_fnc_Contacts") exitWith {
 };
 
 ITW_CLASH_SupportsStarted = true;
-ITW_CLASH_SupportsVersion = 10;
+ITW_CLASH_SupportsVersion = 13;
 ITW_CLASH_SupportsReady = false;
 
 /*
@@ -81,7 +81,7 @@ ITW_CLASH_SupportsReady = false;
         the main bank as before; paradrops (helicopter, plane) in their own
         DROP lane; vehicle delivery as its own support (VEHICLE_DROP) in its
         own VEHICLE lane, carried inside the aircraft and dropped from it
-        (the Blackfish by default, ITW_CLASH_SupportsVehicleCarrierClasses).
+        (the side's own carrier since v11).
         A strike never waits on a drop, and a paradrop never on a vehicle.
       - The two drop families spend a wallet of their own (dropCash), with
         its own income and a cap of one paradrop and one vehicle banked.
@@ -111,7 +111,7 @@ ITW_CLASH_SupportsReady = false;
         is never offered a delivery (NO_VEHICLE_FIT at the gate), where it
         used to be picked, refused and refunded on every assessment.
       - The plane drop: a side that lists no troop plane flies the preferred
-        one (ITW_CLASH_SupportsPlaneTroopClasses, the Blackfish's infantry
+        one (the Blackfish's infantry
         variant) (Hark: 3A).
       - Console strike tests (Hark: "can we build debugs for strike and
         guided as well?"): a context marked test asks the pool's own
@@ -235,16 +235,16 @@ ITW_CLASH_SupportsDangerAirHeight = missionNamespace getVariable ["ITW_CLASH_Sup
 ITW_CLASH_SupportsCorridorPenalty = missionNamespace getVariable ["ITW_CLASH_SupportsCorridorPenalty",0.5];
 ITW_CLASH_SupportsAirborneFarForce = missionNamespace getVariable ["ITW_CLASH_SupportsAirborneFarForce",1500];
 /*
-    v7. Vehicle delivery: the aircraft that carry a vehicle inside, the
-    side's own first, these classes preferred among them, and these classes
-    when the side lists none (Hark: "let's use the blackfish as the vehicle
-    dropper, both sides have it right now"). A carrier is any aircraft whose
-    config can carry vehicles (VehicleTransport >> Carrier). The men a
-    delivered vehicle brings, for the headroom check.
+    v7. Vehicle delivery: the aircraft that carry a vehicle inside. A carrier
+    is any aircraft whose config can carry vehicles (VehicleTransport >>
+    Carrier). The men a delivered vehicle brings, for the headroom check.
+
+    v11 (Hark, 2026-11-01): each side flies its own aircraft. The Blackfish
+    was a testing variable, so a side no longer falls back to one. A carrier
+    that could not load any of the vehicles tried goes on the unfit list for
+    the rest of the mission, so it is not spawned just to be refunded.
 */
-ITW_CLASH_SupportsVehicleCarrierClasses = missionNamespace getVariable ["ITW_CLASH_SupportsVehicleCarrierClasses",["B_T_VTOL_01_vehicle_F"]];
-// v8: the troop plane for a side that lists none of its own.
-ITW_CLASH_SupportsPlaneTroopClasses = missionNamespace getVariable ["ITW_CLASH_SupportsPlaneTroopClasses",["B_T_VTOL_01_infantry_F"]];
+ITW_CLASH_SupportsUnfitCarriers = [];
 ITW_CLASH_SupportsVehicleDropCrew = missionNamespace getVariable ["ITW_CLASH_SupportsVehicleDropCrew",3];
 /*
     v7. Bite-back. The pot is counted in waves: it holds Cap of them and
@@ -656,9 +656,11 @@ ITW_CLASH_Supports_fnc_HeldBy = {
 ITW_CLASH_Supports_fnc_Classes = {
     params ["_side","_kind"];
     if (_kind isEqualTo "DELIVERY") exitWith {
-        private _all = [];
-        {_all append _x} forEach ([_side] call ITW_CLASH_Supports_fnc_DeliveryTiers);
-        _all
+        // v13: a side with a transport plane can drop what no cargo bay fits.
+        private _planes = ([_side,"VIV"] call ITW_CLASH_Supports_fnc_Classes) select {
+            [_x] call ITW_CLASH_Supports_fnc_IsAirdropPlane
+        };
+        [_side,_planes isNotEqualTo []] call ITW_CLASH_Supports_fnc_DeliveryVehicles
     };
     private _friendly = !isNil "ITW_PlayerSide" && {_side isEqualTo ITW_PlayerSide};
     private _prefix = if (_friendly) then {"va_p"} else {"va_e"};
@@ -702,36 +704,51 @@ ITW_CLASH_Supports_fnc_Classes = {
 };
 
 /*
-    v8. What a side can deliver, in the order it is tried: its armed and
-    dual-role cars, then its APCs, then its tanks (Hark: "let the loading
-    test decide"). Each only if the engine can carry it at all: Vehicle in
-    Vehicle needs VehicleTransport >> Cargo >> canBeTransported on the
-    cargo, so a class without it would only be spawned to be deleted.
-    Returns [cars, APCs, tanks].
+    v13 (Hark, 2026-11-01): what a side can deliver is its armed APCs and IFVs,
+    and nothing else: no cars, no tanks. The old tiers tried cars first, so the
+    shuffle inside them never reached an APC. The run shuffles this one list,
+    so every vehicle on it has the same chance.
+
+    A vehicle that needs to fit a cargo bay must say it can
+    (VehicleTransport >> Cargo >> canBeTransported); a transport plane does not
+    load anything (fnc_IsAirdropPlane), so it asks with _anyVehicle.
 */
-ITW_CLASH_Supports_fnc_DeliveryTiers = {
-    params ["_side"];
+ITW_CLASH_Supports_fnc_IsFightingAPC = {
+    params ["_class"];
+    private _cfg = configFile >> "CfgVehicles" >> _class;
+    private _category = toLowerANSI getText (_cfg >> "editorSubcategory");
+    ("apc" in _category || {"ifv" in _category})
+    && {getNumber (_cfg >> "attendant") == 0}
+    && {getNumber (_cfg >> "engineer") == 0}
+    && {getNumber (_cfg >> "artilleryScanner") == 0}
+    && {(["transportAmmo","transportFuel","transportRepair"] findIf {getNumber (_cfg >> _x) > 100}) < 0}
+};
+
+ITW_CLASH_Supports_fnc_DeliveryVehicles = {
+    params ["_side",["_anyVehicle",false]];
     private _friendly = !isNil "ITW_PlayerSide" && {_side isEqualTo ITW_PlayerSide};
     private _prefix = if (_friendly) then {"va_p"} else {"va_e"};
-    ["Car","Apc","Tank"] apply {
-        private _kind = _x;
-        private _tier = [];
+    private _airDefence = (missionNamespace getVariable [_prefix + "AAClasses",[]]) apply {
+        if (_x isEqualType []) then {_x param [0,""]} else {_x}
+    };
+    private _vehicles = [];
+    {
+        private _list = missionNamespace getVariable [_prefix + "Apc" + _x,[]];
+        if !(_list isEqualType []) then {continue};
         {
-            private _list = missionNamespace getVariable [_prefix + _kind + _x,[]];
-            if !(_list isEqualType []) then {continue};
-            {
-                private _class = if (_x isEqualType []) then {_x param [0,""]} else {_x};
-                if (
-                    _class isEqualType ""
-                    && {_class isNotEqualTo ""}
-                    && {isClass (configFile >> "CfgVehicles" >> _class)}
-                    && {_class isKindOf "LandVehicle"}
-                    && {getNumber (configFile >> "CfgVehicles" >> _class >> "VehicleTransport" >> "Cargo" >> "canBeTransported") == 1}
-                ) then {_tier pushBackUnique _class};
-            } forEach _list;
-        } forEach ["ClassesAttack","ClassesDual"];
-        _tier
-    }
+            private _class = if (_x isEqualType []) then {_x param [0,""]} else {_x};
+            if (
+                _class isEqualType ""
+                && {_class isNotEqualTo ""}
+                && {isClass (configFile >> "CfgVehicles" >> _class)}
+                && {_class isKindOf "LandVehicle"}
+                && {!(_class in _airDefence)}
+                && {[_class] call ITW_CLASH_Supports_fnc_IsFightingAPC}
+                && {_anyVehicle || {getNumber (configFile >> "CfgVehicles" >> _class >> "VehicleTransport" >> "Cargo" >> "canBeTransported") == 1}}
+            ) then {_vehicles pushBackUnique _class};
+        } forEach _list;
+    } forEach ["ClassesAttack","ClassesDual"];
+    _vehicles
 };
 
 // v7: an aircraft whose config carries vehicles inside (Vehicle in Vehicle).
@@ -739,6 +756,13 @@ ITW_CLASH_Supports_fnc_IsCarrier = {
     params ["_class"];
     _class isKindOf "Air"
     && {isClass (configFile >> "CfgVehicles" >> _class >> "VehicleTransport" >> "Carrier")}
+};
+
+// v12: a fixed-wing transport, which drops a vehicle the way Antistasi does
+// instead of loading one. A VTOL still loads real cargo.
+ITW_CLASH_Supports_fnc_IsAirdropPlane = {
+    params ["_class"];
+    _class isKindOf "Plane" && {getNumber (configFile >> "CfgVehicles" >> _class >> "vtol") == 0}
 };
 
 ITW_CLASH_Supports_fnc_CarrierLoad = {
@@ -795,39 +819,27 @@ ITW_CLASH_Supports_fnc_PickClass = {
             [selectRandom _classes,""]
         };
         /*
-            v7. The side's own carriers, the preferred classes first in their
-            order; else the one that lifts most; else a preferred class the
-            side does not list but the game has (both sides fly the
-            Blackfish here, Hark 2026-10-17).
-            v8: the preferred classes before the side's own carriers (Hark:
-            1A). Neither side lists the Blackfish, so v7 flew GUER's Ghost
-            Hawk and would have flown WEST's Huron. An empty preferred list
-            goes back to the side's own.
+            v11 (Hark, 2026-11-01: the Blackfish was a testing variable). The
+            side's own carriers only, the strongest lifter first, skipping any
+            that has already failed to load this side's vehicles. A side with
+            no carrier left stays home.
         */
         case "VIV": {
-            private _preferred = ITW_CLASH_SupportsVehicleCarrierClasses select {
-                _x isEqualType "" && {isClass (configFile >> "CfgVehicles" >> _x)} && {[_x] call ITW_CLASH_Supports_fnc_IsCarrier}
-            };
-            private _own = _preferred select {_x in _classes};
-            if (_own isNotEqualTo []) exitWith {[_own#0,""]};
-            if (_preferred isNotEqualTo []) exitWith {[_preferred#0,""]};
-            if (_classes isNotEqualTo []) exitWith {
-                [([_classes,[],{[_x] call ITW_CLASH_Supports_fnc_CarrierLoad},"DESCEND"] call BIS_fnc_sortBy)#0,""]
-            };
-            ["","NO_AIRCRAFT"]
+            private _usable = _classes - ITW_CLASH_SupportsUnfitCarriers;
+            if (_usable isEqualTo []) then {
+                ["","NO_AIRCRAFT"]
+            } else {
+                // v12: a transport plane first, it is the only one with no
+                // cargo bay to fit.
+                [([_usable,[],{
+                    ([_x] call ITW_CLASH_Supports_fnc_CarrierLoad)
+                    + (if ([_x] call ITW_CLASH_Supports_fnc_IsAirdropPlane) then {1000000} else {0})
+                },"DESCEND"] call BIS_fnc_sortBy)#0,""]
+            }
         };
         case "HELI";
         case "PLANE": {
             private _carriers = _classes select {([_x] call ITW_CLASH_Supports_fnc_CargoSeats) >= 4};
-            // v8: a side that lists no troop plane flies the preferred one (Hark: 3A).
-            if (_carriers isEqualTo [] && {_kind isEqualTo "PLANE"}) then {
-                _carriers = ITW_CLASH_SupportsPlaneTroopClasses select {
-                    _x isEqualType ""
-                    && {isClass (configFile >> "CfgVehicles" >> _x)}
-                    && {_x isKindOf "Plane"}
-                    && {([_x] call ITW_CLASH_Supports_fnc_CargoSeats) >= 4}
-                };
-            };
             if (_carriers isEqualTo []) exitWith {["","NO_AIRCRAFT"]};
             // The roomiest: a packed aircraft is the point.
             private _ranked = [_carriers,[],{[_x] call ITW_CLASH_Supports_fnc_CargoSeats},"DESCEND"] call BIS_fnc_sortBy;
@@ -2721,13 +2733,13 @@ diag_log format [
     ITW_CLASH_SupportsAirborneHeliCadence,
     ITW_CLASH_SupportsAirbornePlaneCadence,
     ITW_CLASH_SupportsVehicleDropCadence,
-    ITW_CLASH_SupportsVehicleCarrierClasses joinString "/",
+    "SIDE_OWN",
     ITW_CLASH_SupportsBiteBackEnabled,
     ITW_CLASH_SupportsBiteBackCap,
     ITW_CLASH_SupportsBiteBackRefill,
     ITW_CLASH_SupportsBiteBackCooldown,
     ITW_CLASH_SupportsBiteBackSquads,
-    ITW_CLASH_SupportsPlaneTroopClasses joinString "/",
+    "SIDE_OWN",
     ITW_CLASH_SupportsSpawnDistanceJet,
     ITW_CLASH_SupportsSpeedJet
 ];
