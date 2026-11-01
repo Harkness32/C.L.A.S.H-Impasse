@@ -8,7 +8,7 @@ if (isNil "ITW_CLASH_DualHAL_fnc_IsAntiArmourAmmo") exitWith {
 };
 
 ITW_CLASH_AirPictureStarted = true;
-ITW_CLASH_AirPictureVersion = 4;
+ITW_CLASH_AirPictureVersion = 5;
 ITW_CLASH_AirPictureReady = false;
 
 /*
@@ -292,14 +292,11 @@ ITW_CLASH_AirPicture_fnc_ConfigMagazines = {
         } forEach ("true" configClasses _turrets);
     };
     [_cfg >> "Turrets"] call _walk;
-    // Default pylon loadout, where the airframe has one.
-    private _presets = _cfg >> "Components" >> "TransportPylonsComponent" >> "Presets";
-    if (isClass _presets) then {
-        private _preset = ("true" configClasses _presets) param [0,configNull];
-        if !(isNull _preset) then {
-            _magazines append ((getArray (_preset >> "attachment")) select {_x isEqualType ""});
-        };
-    };
+    // v5. What each pylon carries by default. Presets are only menu options,
+    // and the first one is Empty on most modded jets.
+    {
+        _magazines pushBack getText (_x >> "attachment");
+    } forEach ("true" configClasses (_cfg >> "Components" >> "TransportPylonsComponent" >> "Pylons"));
     _magazines = _magazines select {_x isEqualType "" && {_x isNotEqualTo ""}};
     _magazines arrayIntersect _magazines
 };

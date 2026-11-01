@@ -96,8 +96,15 @@ def test_kills_pay_only_for_an_enemy_shot_by_a_player():
 
 def test_a_tracked_kill_is_tank_only_when_the_editor_says_so():
     bounty = body_of(SERVER, "ITW_CLASH_Austerity_fnc_Bounty")
-    assert bounty.index("EdSubcat_Tanks") < bounty.index('isKindOf "Tank"')
-    assert bounty.index("EdSubcat_APCs") < bounty.index('isKindOf "Car"')
+    assert bounty.index('"tank" in _subcategory') < bounty.index('isKindOf "Tank"')
+    assert bounty.index('"apc" in _subcategory') < bounty.index('isKindOf "Car"')
+
+
+def test_a_faction_mods_own_category_names_still_price_correctly():
+    bounty = body_of(SERVER, "ITW_CLASH_Austerity_fnc_Bounty")
+    assert "toLowerANSI getText (configOf _killed" in bounty
+    assert "EdSubcat_Tanks" not in bounty
+    assert "EdSubcat_APCs" not in bounty
 
 
 def test_the_server_owns_the_money():

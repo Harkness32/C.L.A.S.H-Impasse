@@ -4,7 +4,7 @@ if (!isServer) exitWith {false};
 if (missionNamespace getVariable ["ITW_CLASH_AusterityStarted",false]) exitWith {true};
 
 ITW_CLASH_AusterityStarted = true;
-ITW_CLASH_AusterityVersion = 2;
+ITW_CLASH_AusterityVersion = 3;
 
 /*
     Austerity: the server's ledger behind the reward HUD.
@@ -126,13 +126,14 @@ ITW_CLASH_Austerity_fnc_SweepRescues = {
 };
 
 // 0 for anything without a price. Tanks and APCs share a base class, so the
-// editor's own category tells them apart.
+// editor's own category tells them apart. Faction mods name their own
+// categories, so match the word the way VehicleArrays does, not the vanilla id.
 ITW_CLASH_Austerity_fnc_Bounty = {
     params ["_killed"];
     if (_killed isKindOf "CAManBase") exitWith {ITW_CLASH_AusterityBountyMan};
-    private _subcategory = getText (configOf _killed >> "editorSubcategory");
-    if (_subcategory isEqualTo "EdSubcat_Tanks") exitWith {ITW_CLASH_AusterityBountyTank};
-    if (_subcategory isEqualTo "EdSubcat_APCs") exitWith {ITW_CLASH_AusterityBountyAPC};
+    private _subcategory = toLowerANSI getText (configOf _killed >> "editorSubcategory");
+    if ("tank" in _subcategory) exitWith {ITW_CLASH_AusterityBountyTank};
+    if ("apc" in _subcategory) exitWith {ITW_CLASH_AusterityBountyAPC};
     if (_killed isKindOf "Helicopter") exitWith {ITW_CLASH_AusterityBountyHelicopter};
     if (_killed isKindOf "Plane") exitWith {ITW_CLASH_AusterityBountyPlane};
     if (_killed isKindOf "StaticWeapon") exitWith {ITW_CLASH_AusterityBountyStatic};

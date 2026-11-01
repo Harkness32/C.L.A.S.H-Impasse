@@ -210,9 +210,18 @@ def test_our_own_fighter_coverage_still_counts_any_aa_missile():
     assert '"antiAirMissile"' in fighter
 
 
+def test_class_profile_reads_the_loaded_pylons_not_the_first_preset():
+    # The first preset is Empty on most modded jets, so a class read through it
+    # looked unarmed, and a MiG-29SM flying CAP read as a bomber.
+    body = function_body(air_picture(), "ITW_CLASH_AirPicture_fnc_ConfigMagazines")
+    assert '"TransportPylonsComponent" >> "Pylons"' in body
+    assert 'getText (_x >> "attachment")' in body
+    assert '"Presets"' not in body
+
+
 def test_version_and_boot_line():
     source = air_picture()
-    assert "ITW_CLASH_AirPictureVersion = 4;" in source
+    assert "ITW_CLASH_AirPictureVersion = 5;" in source
     boot = source[source.index("air-picture-ready"):]
     for flag in [
         "lossClosuresPerSide=true",
