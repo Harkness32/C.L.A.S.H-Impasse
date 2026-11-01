@@ -8,7 +8,7 @@ if (isNil "ITW_CLASH_Knowledge_fnc_Contacts") exitWith {
 };
 
 ITW_CLASH_SupportsStarted = true;
-ITW_CLASH_SupportsVersion = 13;
+ITW_CLASH_SupportsVersion = 14;
 ITW_CLASH_SupportsReady = false;
 
 /*
@@ -263,6 +263,8 @@ ITW_CLASH_SupportsBiteBackFlagFloor = missionNamespace getVariable ["ITW_CLASH_S
 ITW_CLASH_SupportsBiteBackDelayMin = missionNamespace getVariable ["ITW_CLASH_SupportsBiteBackDelayMin",15];
 ITW_CLASH_SupportsBiteBackDelayMax = missionNamespace getVariable ["ITW_CLASH_SupportsBiteBackDelayMax",45];
 ITW_CLASH_SupportsBiteBackSquads = missionNamespace getVariable ["ITW_CLASH_SupportsBiteBackSquads",2];
+// v14: how often a wave's troops come by tiltrotor, on a side that flies one.
+ITW_CLASH_SupportsBiteBackVTOLChance = missionNamespace getVariable ["ITW_CLASH_SupportsBiteBackVTOLChance",0.5];
 /*
     Objective influence (v2). Full weight inside the objective radius, falling
     linearly to the edge weight at the influence radius, nothing beyond it:
@@ -763,6 +765,27 @@ ITW_CLASH_Supports_fnc_IsCarrier = {
 ITW_CLASH_Supports_fnc_IsAirdropPlane = {
     params ["_class"];
     _class isKindOf "Plane" && {getNumber (configFile >> "CfgVehicles" >> _class >> "vtol") == 0}
+};
+
+// v14: a tiltrotor is a Plane to the engine, and sits in the side's plane row.
+ITW_CLASH_Supports_fnc_IsTiltrotor = {
+    params ["_class"];
+    _class isKindOf "Plane" && {getNumber (configFile >> "CfgVehicles" >> _class >> "vtol") > 0}
+};
+
+/*
+    v14 (Hark, 2026-11-01): a wave's troops also come by Osprey. The side's
+    tiltrotor, when it rolls one, else "" and the row's own helicopter. A side
+    without a tiltrotor stays with its helicopters.
+*/
+ITW_CLASH_Supports_fnc_WaveCarrier = {
+    params ["_side"];
+    private _tiltrotors = ([_side,"PLANE"] call ITW_CLASH_Supports_fnc_Classes) select {
+        ([_x] call ITW_CLASH_Supports_fnc_IsTiltrotor)
+        && {([_x] call ITW_CLASH_Supports_fnc_CargoSeats) >= 4}
+    };
+    if (_tiltrotors isEqualTo [] || {(random 1) >= ITW_CLASH_SupportsBiteBackVTOLChance}) exitWith {""};
+    selectRandom _tiltrotors
 };
 
 ITW_CLASH_Supports_fnc_CarrierLoad = {
@@ -1646,16 +1669,18 @@ ITW_CLASH_Supports_fnc_MakeContext = {
     console test's. Every physical question a pool asks (the aircraft, its
     origin and route, the squads it can carry), none of the economic ones:
     the caller sets wallet, lane, price and delay. _squads above 0 asks for
-    that many squads, each cut to fit. Returns [pick, ""] or [[], reason].
+    that many squads, each cut to fit. _carrier names the aircraft in place of
+    the row's own (v14). Returns [pick, ""] or [[], reason].
 */
 ITW_CLASH_Supports_fnc_DirectPick = {
-    params ["_context","_flavor","_objective","_reason",["_squads",-1]];
+    params ["_context","_flavor","_objective","_reason",["_squads",-1],["_carrier",""]];
     private _side = _context get "side";
     private _hq = _context get "hq";
     if !([_flavor] call ITW_CLASH_Supports_fnc_Enabled) exitWith {[[],"DISABLED"]};
     private _center = [_objective] call ITW_CLASH_Supports_fnc_ObjectivePos;
     if (_center isEqualTo []) exitWith {[[],"NO_ORIGIN"]};
     ([_side,_flavor] call ITW_CLASH_Supports_fnc_PickClass) params ["_class","_why"];
+    if (_carrier isNotEqualTo "") then {_class = _carrier};
     if (_class isEqualTo "") exitWith {[[],_why]};
     (_context get "classes") set [_flavor,_class];
     private _route = [_context,_flavor,_objective,_center] call ITW_CLASH_Supports_fnc_Route;
@@ -1808,8 +1833,8 @@ ITW_CLASH_Supports_fnc_BiteBack = {
 };
 
 /*
-    The wave itself: a helicopter drop of BiteBackSquads squads and one
-    vehicle, both to hold the point, out after a short scramble. The pot pays
+    The wave itself: a helicopter or Osprey drop of BiteBackSquads squads and
+    one vehicle, both to hold the point, out after a short scramble. The pot pays
     one wave, split between the parts that go; a part the side cannot fly
     stays home and costs nothing. A console test (_test) takes no money and
     no cooldown, uses lanes of its own, and skips the map's gates.
@@ -1827,7 +1852,8 @@ ITW_CLASH_Supports_fnc_LaunchWave = {
     {
         _x params ["_flavor","_lane"];
         private _squads = if (_flavor in ITW_CLASH_SupportsVehicleFlavors) then {-1} else {ITW_CLASH_SupportsBiteBackSquads};
-        ([_context,_flavor,_index,"HOLD",_squads] call ITW_CLASH_Supports_fnc_DirectPick) params ["_pick","_whyNot"];
+        private _carrier = if (_flavor in ITW_CLASH_SupportsDropFlavors) then {[_side] call ITW_CLASH_Supports_fnc_WaveCarrier} else {""};
+        ([_context,_flavor,_index,"HOLD",_squads,_carrier] call ITW_CLASH_Supports_fnc_DirectPick) params ["_pick","_whyNot"];
         if (_pick isEqualTo []) then {
             _refused pushBack [_flavor,_whyNot];
         } else {

@@ -48,8 +48,8 @@ AIRBORNE = code_text(raw("ITW_CLASH_SupportsAirborne.sqf"))
 
 
 def test_versions():
-    assert "ITW_CLASH_SupportsVersion = 13;" in raw("ITW_CLASH_Supports.sqf")
-    assert "ITW_CLASH_SupportsAirborneVersion = 6;" in raw("ITW_CLASH_SupportsAirborne.sqf")
+    assert "ITW_CLASH_SupportsVersion = 14;" in raw("ITW_CLASH_Supports.sqf")
+    assert "ITW_CLASH_SupportsAirborneVersion = 7;" in raw("ITW_CLASH_SupportsAirborne.sqf")
 
 
 # ------------------------------------------------------------ 1A the carrier

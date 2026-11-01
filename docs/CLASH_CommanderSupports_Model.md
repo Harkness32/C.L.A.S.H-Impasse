@@ -479,6 +479,13 @@ split between the parts that go; a part the side cannot fly stays home and costs
 nothing, and the refund rules are the drops' own. Headroom is checked for the
 whole wave.
 
+v14 (Hark, 2026-11-01): a side with a tiltrotor sends it in place of the helicopter
+half the time (`BiteBackVTOLChance`). It is a Plane to the engine and sits in the
+plane row, so the wave names it to `DirectPick`; the rest of the part is the
+helicopter's, down to its row, its fighter rule and its jump. It flies the run at
+100 m rather than 50 (`AirborneVTOLHeight`) because it holds twice a helicopter's
+speed. A side without one, as the AFRF is today, flies only helicopters.
+
 ### 6.9 JTAC (v10)
 
 Hark, 2026-10-27: COLOSSUS is the supreme commander; a JTAC is a special forces

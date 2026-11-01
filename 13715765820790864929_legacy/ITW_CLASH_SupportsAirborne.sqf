@@ -8,7 +8,7 @@ if (isNil "ITW_CLASH_Supports_fnc_SpawnAircraft") exitWith {
 };
 
 ITW_CLASH_SupportsAirborneStarted = true;
-ITW_CLASH_SupportsAirborneVersion = 6;
+ITW_CLASH_SupportsAirborneVersion = 7;
 ITW_CLASH_SupportsAirborneReady = false;
 
 /*
@@ -68,6 +68,9 @@ ITW_CLASH_SupportsAirborneReady = false;
 ITW_CLASH_SupportsAirborneHeliHeight = missionNamespace getVariable ["ITW_CLASH_SupportsAirborneHeliHeight",50];
 // A helicopter arrives higher and comes down for the run.
 ITW_CLASH_SupportsAirborneHeliSpawnHeight = missionNamespace getVariable ["ITW_CLASH_SupportsAirborneHeliSpawnHeight",150];
+// v7: a tiltrotor on a helicopter's run. It holds twice a helicopter's speed, so
+// it is given more room over the terrain.
+ITW_CLASH_SupportsAirborneVTOLHeight = missionNamespace getVariable ["ITW_CLASH_SupportsAirborneVTOLHeight",100];
 ITW_CLASH_SupportsAirbornePlaneHeight = missionNamespace getVariable ["ITW_CLASH_SupportsAirbornePlaneHeight",250];
 ITW_CLASH_SupportsAirborneHeliSpeed = missionNamespace getVariable ["ITW_CLASH_SupportsAirborneHeliSpeed",50];
 ITW_CLASH_SupportsAirbornePlaneSpeed = missionNamespace getVariable ["ITW_CLASH_SupportsAirbornePlaneSpeed",80];
@@ -693,7 +696,11 @@ ITW_CLASH_SupportsAirborne_fnc_Run = {
 
     private _plane = _flavor isEqualTo "AIRBORNE_PLANE";
     private _heading = _spawn getDir _dz;
-    private _height = if (_plane) then {ITW_CLASH_SupportsAirbornePlaneHeight} else {ITW_CLASH_SupportsAirborneHeliHeight};
+    private _height = switch (true) do {
+        case _plane: {ITW_CLASH_SupportsAirbornePlaneHeight};
+        case ([_class] call ITW_CLASH_Supports_fnc_IsTiltrotor): {ITW_CLASH_SupportsAirborneVTOLHeight};
+        default {ITW_CLASH_SupportsAirborneHeliHeight};
+    };
     private _start = [_spawn#0,_spawn#1,
         if (_plane) then {ITW_CLASH_SupportsAirbornePlaneHeight} else {ITW_CLASH_SupportsAirborneHeliSpawnHeight}
     ];

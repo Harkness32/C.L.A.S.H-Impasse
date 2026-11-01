@@ -65,8 +65,8 @@ def row(flavor: str) -> str:
 
 
 def test_versions():
-    assert "ITW_CLASH_SupportsVersion = 13;" in raw("ITW_CLASH_Supports.sqf")
-    assert "ITW_CLASH_SupportsAirborneVersion = 6;" in raw("ITW_CLASH_SupportsAirborne.sqf")
+    assert "ITW_CLASH_SupportsVersion = 14;" in raw("ITW_CLASH_Supports.sqf")
+    assert "ITW_CLASH_SupportsAirborneVersion = 7;" in raw("ITW_CLASH_SupportsAirborne.sqf")
     assert "ITW_CLASH_SupportsDebugVersion = 2;" in raw("ITW_CLASH_SupportsDebug.sqf")
     # v6 (2026-10-17) moved the C-RAM with the rear base; v5's detection is unchanged.
     assert int(re.search(r"ITW_CLASH_RearBaseCRAMVersion = (\d+);", raw("ITW_CLASH_RearBaseCRAM.sqf")).group(1)) >= 5
@@ -335,7 +335,7 @@ def test_a_wave_is_a_helicopter_drop_and_a_vehicle_paid_by_the_pot():
     body = function_body(CORE, "ITW_CLASH_Supports_fnc_LaunchWave")
     assert 'forEach [["AIRBORNE_HELI","BITE_DROP"],["VEHICLE_DROP","BITE_VEHICLE"]];' in body
     assert "ITW_CLASH_SupportsBiteBackSquads" in body
-    assert '([_context,_flavor,_index,"HOLD",_squads] call ITW_CLASH_Supports_fnc_DirectPick)' in body
+    assert '([_context,_flavor,_index,"HOLD",_squads,_carrier] call ITW_CLASH_Supports_fnc_DirectPick)' in body
     assert "private _share = 1 / (count _parts);" in body
     assert '_pick set ["wallet",if (_test) then {"TEST"} else {"BITE"}];' in body
     assert '_pick set ["price",if (_test) then {0} else {_share}];' in body
