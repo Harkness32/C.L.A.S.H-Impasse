@@ -476,8 +476,12 @@ and one vehicle delivery, both to hold the point, out after a 15 to 45 s
 scramble, in lanes of their own (BITE_DROP, BITE_VEHICLE). The pot counts waves:
 it holds one, starts full and earns one back in 20 minutes. A wave costs one,
 split between the parts that go; a part the side cannot fly stays home and costs
-nothing, and the refund rules are the drops' own. Headroom is checked for the
-whole wave.
+nothing, and the refund rules are the drops' own.
+
+v15 (Hark, 2026-11-01): the AI cap no longer holds a drop or a wave. A working side
+is always at its cap, so that test refused every wave of a 74-minute run and
+launched no paradrop. The soldiers a support lands simply count toward the cap, and
+Impasse's own spawner waits.
 
 v14 (Hark, 2026-11-01): a side with a tiltrotor sends it in place of the helicopter
 half the time (`BiteBackVTOLChance`). It is a Plane to the engine and sits in the
@@ -1245,7 +1249,7 @@ model. The dry run has run in engine (2026-10-16); no live support has yet. Sect
 hosted game Local Exec is the server too). Each flies the real thing through
 the real executor, with every normal log line, and says what it did in chat. A
 test pays nothing, holds a lane of its own so it never blocks a commander, and
-skips the map's gates (a frozen point, the drop zone's intelligence, headroom, a
+skips the map's gates (a frozen point, the drop zone's intelligence, a
 denied corridor). The aircraft, its route and the squads are found exactly as a
 commander's would be.
 

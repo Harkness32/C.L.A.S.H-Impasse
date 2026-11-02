@@ -17,7 +17,7 @@ def body(text, name):
 
 
 def test_versions():
-    assert "ITW_CLASH_SupportsVersion = 14;" in CORE
+    assert "ITW_CLASH_SupportsVersion = 15;" in CORE
     assert "ITW_CLASH_SupportsAirborneVersion = 7;" in AIRBORNE
 
 

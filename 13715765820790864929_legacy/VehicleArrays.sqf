@@ -426,6 +426,26 @@ private _customDLCs = [];
     };
 } forEach ("(getNumber (_x >> 'scope') == 2) || {(getNumber (_x >> 'scope') == 1) && (getNumber (_x >> 'scopeCurator') == 2)}" configClasses (configFile / "CfgVehicles"));
 
+// C.L.A.S.H.: the Car branch above never reads "aa" the way the Tank branch does,
+// so a wheeled SPAA was filed as a car and its gun made it Car Attack. Hark's
+// 2026-11-01 run: the AFRF's whole Attack row was Pantsirs and a ZU-23 Ural, at 4
+// tickets a spawn. As AA it joins the interspersion below, one class among the
+// row. A service truck is not a fighting car either, however armed: it has its
+// own lists, and Impasse fielded HEMTTs at the front with no job.
+private _fnClashWheeledAA = {
+    params ["_cars","_aa"];
+    {
+        if (["aa",getText (configFile >> "CfgVehicles" >> _x >> "editorSubcategory"),false] call BIS_fnc_inString) then {
+            _aa pushBackUnique _x;
+            _cars deleteAt _forEachIndex;
+        };
+    } forEachReversed _cars;
+};
+[va_pCarClasses,va_pAAClasses] call _fnClashWheeledAA;
+[va_eCarClasses,va_eAAClasses] call _fnClashWheeledAA;
+va_pCarClasses = va_pCarClasses - va_pAmmoClasses - va_pFuelClasses - va_pRepairClasses;
+va_eCarClasses = va_eCarClasses - va_eAmmoClasses - va_eFuelClasses - va_eRepairClasses;
+
 // ITW doesn't use AAClasses except for side tasks.  We need to add them into tanks or cars as needed so they get used
 {
     private _aaClass = (if (typeName _x == "ARRAY") then {_x#0} else {_x});
@@ -1109,6 +1129,21 @@ for "_i" from (MIN_ABS_CARGO_SEATS_FOR_TRANSPORT-1) to 3 step -1 do {
     if (_pEmpty) then {["va_pHeliClasses",_i] call _fnAttackTransportSplit};
     if (_eEmpty) then {["va_eHeliClasses",_i] call _fnAttackTransportSplit};
 };
+
+// C.L.A.S.H. (Hark, 2026-11-01): a cargo truck with a gun ring is not an attack car.
+// Flatbeds have too few seats to be Dual, so a ring mount put them in Car Attack,
+// beside the real gun trucks. Armed troop trucks stay in Dual: they carry a squad.
+// The deck catches a modded truck that is a Car_F, like the MTVR. After the splits
+// above, which rebuild this row.
+private _fnClashNoCargoTrucks = {
+    _this select {
+        private _class = if (_x isEqualType "") then {_x} else {_x#0};
+        !(_class isKindOf "Truck_F")
+        && {getNumber (configFile >> "CfgVehicles" >> _class >> "VehicleTransport" >> "Carrier" >> "maxLoadMass") <= 0}
+    }
+};
+va_pCarClassesAttack = va_pCarClassesAttack call _fnClashNoCargoTrucks;
+va_eCarClassesAttack = va_eCarClassesAttack call _fnClashNoCargoTrucks;
 
 // if no transports, we allow some dual versions to act as transports by removing their ammo
 // these 'dualAsTransport' classes are the dual's with the most seats

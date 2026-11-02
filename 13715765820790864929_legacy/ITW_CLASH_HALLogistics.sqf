@@ -3,7 +3,7 @@
 if (!isServer) exitWith {false};
 if (missionNamespace getVariable ["ITW_CLASH_HALLogisticsStarted",false]) exitWith {true};
 ITW_CLASH_HALLogisticsStarted = true;
-ITW_CLASH_HALLogisticsVersion = 10;
+ITW_CLASH_HALLogisticsVersion = 11;
 ITW_CLASH_HALLogisticsReady = false;
 
 // NR6 HAL ships explicit ACE logistics workarounds but leaves them disabled by
@@ -25,6 +25,9 @@ diag_log format [
 ITW_CLASH_LogisticsBootstrapInterval = missionNamespace getVariable [
     "ITW_CLASH_LogisticsBootstrapInterval",25
 ];
+// v11: how many working providers of a kind a commander buys up to. Past that a
+// busy truck is waited for, not replaced; ServiceStability's bank is asked first.
+ITW_CLASH_LogisticsFleet = missionNamespace getVariable ["ITW_CLASH_LogisticsFleet",2];
 
 ITW_CLASH_HALLogistics_fnc_Log = {
     params ["_event",["_payload",[]]];
@@ -99,7 +102,7 @@ ITW_CLASH_HALLogistics_fnc_ProviderVehicle = {
 };
 
 ITW_CLASH_HALLogistics_fnc_UsableGroups = {
-    params ["_groups"];
+    params ["_groups",["_countBusy",false]];
     _groups select {
         private _group = _x;
         if (isNull _group || {{alive _x} count units _group <= 0}) then {
@@ -111,7 +114,7 @@ ITW_CLASH_HALLogistics_fnc_UsableGroups = {
             && {alive _veh}
             && {canMove _veh}
             && {fuel _veh > 0.2}
-            && {!(_group getVariable ["Busy" + str _group,false])}
+            && {_countBusy || {!(_group getVariable ["Busy" + str _group,false])}}
             && {!(_group getVariable ["Unable",false])}
         }
     }
@@ -338,7 +341,13 @@ ITW_CLASH_HALLogistics_fnc_Evaluate = {
 
             if (_openDemandCount <= 0) exitWith {true};
 
-            if (_groundAmmo isEqualTo []) then {
+            private _airFleet = [
+                +(_hq getVariable ["RydHQ_AmmoDrop",[]]),true
+            ] call ITW_CLASH_HALLogistics_fnc_UsableGroups;
+            private _groundFleet = ([
+                +(_hq getVariable ["RydHQ_AmmoSupportG",[]]),true
+            ] call ITW_CLASH_HALLogistics_fnc_UsableGroups) - _airFleet;
+            if (_groundAmmo isEqualTo [] && {(count _groundFleet) < ITW_CLASH_LogisticsFleet}) then {
                 [_hq,"LOGISTICS_AMMO","GROUND"] call
                     ITW_CLASH_HALLogistics_fnc_Request;
             };
@@ -369,7 +378,7 @@ ITW_CLASH_HALLogistics_fnc_Evaluate = {
             };
             private _effectiveAirCapacity = _availableAir + _committedSoon;
 
-            if (_effectiveAirCapacity < _openDemandCount) then {
+            if (_effectiveAirCapacity < _openDemandCount && {(count _airFleet) < ITW_CLASH_LogisticsFleet}) then {
                 [_hq,"LOGISTICS_AMMO","AIR"] call
                     ITW_CLASH_HALLogistics_fnc_Request;
             };
@@ -386,7 +395,10 @@ ITW_CLASH_HALLogistics_fnc_Evaluate = {
             private _providers = [
                 +(_hq getVariable ["RydHQ_FuelSupportG",[]])
             ] call ITW_CLASH_HALLogistics_fnc_UsableGroups;
-            if (_providers isEqualTo []) then {
+            private _fleet = [
+                +(_hq getVariable ["RydHQ_FuelSupportG",[]]),true
+            ] call ITW_CLASH_HALLogistics_fnc_UsableGroups;
+            if (_providers isEqualTo [] && {(count _fleet) < ITW_CLASH_LogisticsFleet}) then {
                 [_hq,"LOGISTICS_FUEL","GROUND"] call ITW_CLASH_HALLogistics_fnc_Request;
             };
             true
@@ -397,7 +409,10 @@ ITW_CLASH_HALLogistics_fnc_Evaluate = {
             private _providers = [
                 +(_hq getVariable ["RydHQ_RepSupportG",[]])
             ] call ITW_CLASH_HALLogistics_fnc_UsableGroups;
-            if (_providers isEqualTo []) then {
+            private _fleet = [
+                +(_hq getVariable ["RydHQ_RepSupportG",[]]),true
+            ] call ITW_CLASH_HALLogistics_fnc_UsableGroups;
+            if (_providers isEqualTo [] && {(count _fleet) < ITW_CLASH_LogisticsFleet}) then {
                 [_hq,"LOGISTICS_REPAIR","GROUND"] call ITW_CLASH_HALLogistics_fnc_Request;
             };
             true

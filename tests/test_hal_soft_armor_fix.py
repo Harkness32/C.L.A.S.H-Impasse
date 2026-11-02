@@ -87,7 +87,7 @@ def test_armour_that_cannot_fight_armour_is_demoted_and_the_responder_pool_is_na
     # vehicle without one goes to LArmor. It appears in every pool HArmor does
     # except Armor, so it keeps every role it can perform.
     taxonomy = text("ITW_CLASH_HALTaxonomy.sqf")
-    assert "ITW_CLASH_HALTaxonomyVersion = 4;" in taxonomy
+    assert "ITW_CLASH_HALTaxonomyVersion = 5;" in taxonomy
     harmor = taxonomy.index(': {"HArmor"}')
     case = taxonomy[taxonomy.rindex("case (", 0, harmor):harmor]
     for term in ["_grade >= 2", '_class isKindOf "Tank"', "_antiArmor"]:

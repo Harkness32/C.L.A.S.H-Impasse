@@ -31,6 +31,11 @@ if (isNil "BIS_fnc_arsenal_campos_0") then {
 };
 
 if (isServer) then {
+    // Before anything flies: Drongo's Air Ops takes any plane it is not told to leave.
+    if (fileExists "ITW_CLASH_DrongoAirGuard.sqf") then {
+        call compile preprocessFileLineNumbers "ITW_CLASH_DrongoAirGuard.sqf";
+    };
+
     // The SOF wrapper opens a two-function finalization window, runs the normal
     // corrected C.L.A.S.H./GTFO bootstrap, installs SOF hard anchor exclusion,
     // then closes/finalizes that window synchronously before HAL can schedule.

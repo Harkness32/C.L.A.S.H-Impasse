@@ -65,7 +65,7 @@ def row(flavor: str) -> str:
 
 
 def test_versions():
-    assert "ITW_CLASH_SupportsVersion = 14;" in raw("ITW_CLASH_Supports.sqf")
+    assert "ITW_CLASH_SupportsVersion = 15;" in raw("ITW_CLASH_Supports.sqf")
     assert "ITW_CLASH_SupportsAirborneVersion = 7;" in raw("ITW_CLASH_SupportsAirborne.sqf")
     assert "ITW_CLASH_SupportsDebugVersion = 2;" in raw("ITW_CLASH_SupportsDebug.sqf")
     # v6 (2026-10-17) moved the C-RAM with the rear base; v5's detection is unchanged.
@@ -188,8 +188,6 @@ def test_a_test_skips_the_map_gates_but_not_the_physics():
     assert "if (!_test && {!isNil \"ITW_CLASH_fnc_ObjectiveFrozen\"}" in prerun
     assert 'if (_routine isEqualTo "DROP" && {!_test}) then {' in prerun
     assert 'if (!_test && {(_corridor getOrDefault ["state","COLD"]) isEqualTo "AIR_DENIED"}) exitWith {"AIR_DENIED"};' in prerun
-    # A delivery's headroom is its crew, not squads it does not carry.
-    assert 'private _need = _support getOrDefault ["need",0];' in prerun
 
 
 def test_refunds_go_back_to_their_own_wallet():

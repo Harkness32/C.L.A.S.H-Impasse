@@ -8,7 +8,7 @@ if (isNil "ITW_CLASH_Knowledge_fnc_Contacts") exitWith {
 };
 
 ITW_CLASH_SupportsStarted = true;
-ITW_CLASH_SupportsVersion = 14;
+ITW_CLASH_SupportsVersion = 15;
 ITW_CLASH_SupportsReady = false;
 
 /*
@@ -412,7 +412,7 @@ ITW_CLASH_SupportsDenials = [
     "DISABLED","LANE_BUSY","RELAUNCH","COOLDOWN","INSUFFICIENT_FUNDS","NO_AIRCRAFT",
     "NO_GUIDED_WEAPON","NO_AIRFIELD","NO_ORIGIN","NO_CONTACT","TOO_UNCERTAIN",
     "BELOW_FLOOR","ETB_ANSWERING","DANGER_CLOSE","AIR_DENIED","OBJECTIVE_FROZEN",
-    "DZ_UNASSESSED","NO_HEADROOM","TARGET_GONE","NO_EXECUTOR","SPAWN_FAILED",
+    "DZ_UNASSESSED","TARGET_GONE","NO_EXECUTOR","SPAWN_FAILED",
     "CONSOLIDATING","NO_DZ","NO_SQUADS","NOT_CLUSTERED","UAV_KILLBOX",
     "NO_VEHICLE_FIT","DEFEND_PHASE","REFUSED","ADMISSION","NO_SIGHT"
 ];
@@ -1253,14 +1253,6 @@ ITW_CLASH_Supports_fnc_CountCrossings = {
 
 // Impasse's own live count against its own cap: what an airborne drop counts
 // against, the same arithmetic Impasse's spawner does (ITW_Attack.sqf).
-ITW_CLASH_Supports_fnc_Headroom = {
-    params ["_side"];
-    if (isNil "ITW_AtkAiCount" || {isNil "ITW_PlayerSide"}) exitWith {0};
-    private _max = (_side isEqualTo ITW_PlayerSide) call ITW_AtkAiCount;
-    if !(_max isEqualType 0) exitWith {0};
-    _max - ({alive _x} count (units _side))
-};
-
 // The squad a drop will carry, as Impasse fields them: a living squad's
 // archetype, or failing that eight of the faction's own infantry.
 ITW_CLASH_Supports_fnc_Template = {
@@ -1591,10 +1583,6 @@ ITW_CLASH_Supports_fnc_DropCandidates = {
             continue
         };
         private _need = if (_delivery) then {ITW_CLASH_SupportsVehicleDropCrew} else {_squads * _squadSize};
-        if (([_side] call ITW_CLASH_Supports_fnc_Headroom) < _need) then {
-            [_context,_flavor,_objective,"","NO_HEADROOM"] call ITW_CLASH_Supports_fnc_Exclude;
-            continue
-        };
         private _route = [_context,_flavor,_objective,_center] call ITW_CLASH_Supports_fnc_Route;
         if ((_route#0) isEqualTo "") then {
             [_context,_flavor,_objective,"",_route#1] call ITW_CLASH_Supports_fnc_Exclude;
@@ -1864,13 +1852,6 @@ ITW_CLASH_Supports_fnc_LaunchWave = {
         ["biteback-refused",[_sign,_index,_why,_wave,_refused]] call ITW_CLASH_Supports_fnc_Log;
         false
     };
-    private _need = 0;
-    {_need = _need + ((_x#0) getOrDefault ["need",0])} forEach _parts;
-    if (!_test && {([_side] call ITW_CLASH_Supports_fnc_Headroom) < _need}) exitWith {
-        ["biteback-refused",[_sign,_index,_why,_wave,[["WAVE","NO_HEADROOM"]]]] call ITW_CLASH_Supports_fnc_Log;
-        false
-    };
-
     private _share = 1 / (count _parts);
     private _ids = [];
     {
@@ -2342,11 +2323,6 @@ ITW_CLASH_Supports_fnc_PreRun = {
         _support set ["uncertainty",_r];
     };
     if (_routine isEqualTo "DROP" && {!_test}) then {
-        private _need = _support getOrDefault ["need",0];
-        if (_need <= 0) then {_need = (_support get "squads") * (_support get "squadSize")};
-        if (([_side] call ITW_CLASH_Supports_fnc_Headroom) < _need) exitWith {
-            _support set ["denied","NO_HEADROOM"]
-        };
         if !(([_side,_support get "aim"] call ITW_CLASH_Knowledge_fnc_IntelState) in ["RECENT_CONTACT","RECENTLY_CLEARED"]) exitWith {
             _support set ["denied","DZ_UNASSESSED"]
         };

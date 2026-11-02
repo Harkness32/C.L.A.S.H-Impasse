@@ -349,4 +349,4 @@ def test_only_an_air_verdict_is_checked_and_it_is_logged():
     gated = advisory[:advisory.index("fnc_Apply")]
     assert '"would-arm-pylon-air"' in gated
     assert "ArmPylonAir" not in gated
-    assert "ITW_CLASH_HALTaxonomyVersion = 4;" in taxonomy()
+    assert "ITW_CLASH_HALTaxonomyVersion = 5;" in taxonomy()

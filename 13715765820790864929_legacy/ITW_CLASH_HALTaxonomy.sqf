@@ -3,7 +3,7 @@
 if (!isServer) exitWith {false};
 if (missionNamespace getVariable ["ITW_CLASH_HALTaxonomyStarted",false]) exitWith {true};
 ITW_CLASH_HALTaxonomyStarted = true;
-ITW_CLASH_HALTaxonomyVersion = 4;
+ITW_CLASH_HALTaxonomyVersion = 5;
 ITW_CLASH_HALTaxonomyReady = false;
 
 /*
@@ -119,6 +119,16 @@ ITW_CLASH_HALTaxonomy_fnc_Classify = {
     params ["_class"];
     if (_class isEqualTo "" || {!isClass (configFile >> "CfgVehicles" >> _class)}) exitWith {[]};
     if (isNil "ITW_CLASH_AirPicture_fnc_ClassProfile") exitWith {[]};
+    /*
+        v5 (run of 2026-11-01): a supplier is the autofill's. RYD_PresentRHQ is
+        the only thing that files a class in RHQ_Support and RHQ_Ammo, and it
+        skips a class seeded in a primary bucket. Seeded into Cars, every truck
+        of a side was invisible as a provider: it sat at base with no orders
+        while the zero-provider pulse bought the next one, 22 for the AFRF in
+        74 minutes.
+    */
+    private _vehicleCfg = configFile >> "CfgVehicles" >> _class;
+    if ((["transportAmmo","transportFuel","transportRepair"] findIf {getNumber (_vehicleCfg >> _x) > 0}) >= 0) exitWith {[]};
 
     private _profile = [_class] call ITW_CLASH_AirPicture_fnc_ClassProfile;
     private _antiArmor = _profile get "antiArmor";
