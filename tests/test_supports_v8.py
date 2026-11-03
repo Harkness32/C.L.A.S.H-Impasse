@@ -48,8 +48,8 @@ AIRBORNE = code_text(raw("ITW_CLASH_SupportsAirborne.sqf"))
 
 
 def test_versions():
-    assert "ITW_CLASH_SupportsVersion = 15;" in raw("ITW_CLASH_Supports.sqf")
-    assert "ITW_CLASH_SupportsAirborneVersion = 7;" in raw("ITW_CLASH_SupportsAirborne.sqf")
+    assert "ITW_CLASH_SupportsVersion = 16;" in raw("ITW_CLASH_Supports.sqf")
+    assert "ITW_CLASH_SupportsAirborneVersion = 8;" in raw("ITW_CLASH_SupportsAirborne.sqf")
 
 
 # ------------------------------------------------------------ 1A the carrier
@@ -104,6 +104,23 @@ def test_a_transport_plane_drops_a_vehicle_it_never_carried():
 
 # ------------------------------------------------- 2B what can be delivered
 
+
+def test_delivery_is_ifvs_only():
+    """Hark, 2026-11-03: "upgrade the drops to only drop IFV's". An autocannon
+    and a squad's seats; the factions' own IFV tag files the BMDs as airborne
+    and the M1134 TOW carrier as an IFV, so it is not read."""
+    vehicles = function_body(CORE, "ITW_CLASH_Supports_fnc_DeliveryVehicles")
+    assert "[_class] call ITW_CLASH_Supports_fnc_IsIFV" in vehicles
+    assert vehicles.index("ITW_CLASH_Supports_fnc_IsFightingAPC") < vehicles.index("ITW_CLASH_Supports_fnc_IsIFV")
+    ifv = function_body(CORE, "ITW_CLASH_Supports_fnc_IsIFV")
+    assert "_tankGun || {_cannon && {([_class] call ITW_CLASH_Supports_fnc_CargoSeats) >= ITW_CLASH_SupportsIFVMinSeats}}" in ifv
+    # Hark: "keep the sprut". A tank gun needs no seats.
+    assert '_role getOrDefault ["tankGun",false]' in ifv and '_role getOrDefault ["cannon",false]' in ifv
+    # The BMP gunner sits in a person turret; only cargo seats are skipped.
+    assert '(getText (_x >> "proxyType")) isNotEqualTo "CPCargo"' in ifv
+    assert "isPersonTurret" not in ifv and "ConfigMagazines" not in ifv
+    assert '"_ifv" in' not in ifv and "editorSubcategory" not in ifv
+    assert '"ITW_CLASH_SupportsIFVMinSeats",4' in CORE
 
 def test_delivery_is_fighting_apcs_and_ifvs_only():
     # Hark, 2026-11-01: no cars, no tanks, no AMPV medical.

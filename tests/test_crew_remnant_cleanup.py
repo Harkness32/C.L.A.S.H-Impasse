@@ -208,7 +208,7 @@ def test_the_quarantine_line_says_what_is_wrong_with_the_vehicle():
 
 def test_the_boot_line_says_the_fix_is_loaded():
     source = cleanup()
-    assert "ITW_CLASH_CrewRemnantCleanupVersion = 4;" in source
+    assert "ITW_CLASH_CrewRemnantCleanupVersion = 5;" in source
     assert "walksQuarantined=true" in source
     assert "dropsStaleWithdrawal=true" in source
 
@@ -255,3 +255,63 @@ def test_a_committed_extraction_keeps_its_withdrawal():
         guard = '(_group getVariable ["%s",""]) isNotEqualTo ""' % state
         assert guard in drop, state
         assert drop.index(guard) < drop.index("deleteAt _id"), state
+
+
+# --- v5: crews built outside HAL ---------------------------------------------
+
+
+def test_owners_outside_hal_register_their_crews_at_spawn():
+    """Hark, 2026-11-03: "army drivers, marine pilots" piling up. These owners
+    delete only men still in a seat, so a crew that bailed out was never
+    removed and was on neither DualHAL list."""
+    for name, owner, source in [
+        ("ITW_CLASH_Supports.sqf", "ITW_CLASH_Supports_fnc_SpawnAircraft", '"support-" + toLowerANSI'),
+        ("ITW_CLASH_CASEVAC_AirOpsFix.sqf", "ITW_CLASH_CASEVAC_fnc_SpawnHeli", '"casevac"'),
+        ("ITW_CLASH_GroundMEDEVAC_VehiclePolicy.sqf", "ITW_CLASH_GroundMEDEVAC_fnc_SpawnVehicle", '"medevac"'),
+    ]:
+        body = code_only(function_body(mission(name), owner))
+        assert 'if (!isNil "ITW_CLASH_CrewRemnant_fnc_Watch") then {' in body, name
+        assert re.search(r"\] call\s+ITW_CLASH_CrewRemnant_fnc_Watch;", body), name
+        assert source in body, name
+
+
+def test_a_watched_crew_carries_crew_provenance():
+    watch = function_body(cleanup(), "ITW_CLASH_CrewRemnant_fnc_Watch")
+    assert "[_group,_veh,_source] call ITW_CLASH_DualHAL_fnc_MarkVehicleCrew;" in watch
+    assert "ITW_CLASH_CrewRemnantWatched pushBackUnique _group;" in watch
+    mark = function_body(mission("ITW_CLASH_DualHALCheckbook.sqf"), "ITW_CLASH_DualHAL_fnc_MarkVehicleCrew")
+    for flag in ["ITW_CLASH_VehicleCrewGroup", "ITW_CLASH_CrewVehicle", "ITW_CLASH_VehicleCrewUnit"]:
+        assert flag in mark, flag
+
+
+def test_the_loop_walks_the_watched_crews_and_prunes_them():
+    body = loop()
+    prune = body[body.index("ITW_CLASH_CrewRemnantWatched = ITW_CLASH_CrewRemnantWatched select {"):]
+    prune = prune[:prune.index("};") + 2]
+    assert "!isNull _x" in prune and "findIf {alive _x}" in prune
+    assert body.index("ITW_CLASH_CrewRemnantWatched select {") < body.index(
+        "_groups append ITW_CLASH_CrewRemnantWatched;"
+    ) < body.index("} forEach _groups;")
+
+
+def test_a_watched_crew_is_not_held_by_its_own_owners_marks():
+    """CASEVAC, MEDEVAC and the support's exclusion describe the vehicle's job.
+    Recovery, a delivery and a CSAR hold still protect the crew."""
+    reserved = code_only(function_body(cleanup(), "ITW_CLASH_CrewRemnant_fnc_IsReserved"))
+    start = reserved.index("if (_group in ITW_CLASH_CrewRemnantWatched) exitWith {")
+    branch = reserved[start:reserved.index("};", start)]
+    assert start < reserved.index("if !(_group in ITW_CLASH_CrewRemnantQuarantined) exitWith {")
+    for flag in ["ITW_CLASH_RecoveryOwned", "itwDelivery", "ITW_CLASH_CSAR"]:
+        assert f'_group getVariable ["{flag}",false]' in branch, flag
+    for flag in ["ITW_CLASH_ExcludeHAL", "ITW_CLASH_CASEVAC\"", "ITW_CLASH_GroundMEDEVAC\""]:
+        assert flag not in branch, flag
+
+
+def test_a_watched_crew_is_still_only_touched_once_its_vehicle_is_lost():
+    body = loop()
+    assert body.index("_groups append ITW_CLASH_CrewRemnantWatched;") < body.index(
+        "private _vehicleLost = isNull _veh || {!alive _veh} || {!canMove _veh};"
+    )
+    survivors = body[body.index("count _survivors > ITW_CLASH_CrewRemnantMaxSurvivors"):]
+    assert survivors.index("!(_group in ITW_CLASH_CrewRemnantWatched)") < survivors.index("continue")
+    assert "watchesOwnerCrews=supports,casevac,medevac" in cleanup()

@@ -43,7 +43,7 @@ JTAC = code_text(JTAC_RAW)
 
 
 def test_versions_and_boot():
-    assert "ITW_CLASH_SupportsVersion = 15;" in raw("ITW_CLASH_Supports.sqf")
+    assert "ITW_CLASH_SupportsVersion = 16;" in raw("ITW_CLASH_Supports.sqf")
     assert "ITW_CLASH_SupportsJTACVersion = 1;" in JTAC_RAW
     assert "CLASH BOOT | supports-jtac-ready |" in JTAC_RAW
     # Loaded with the executors, after the core and the strike pass it flies.

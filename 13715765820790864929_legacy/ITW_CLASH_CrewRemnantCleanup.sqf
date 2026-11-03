@@ -1,7 +1,7 @@
 if (!isServer) exitWith {false};
 if (missionNamespace getVariable ["ITW_CLASH_CrewRemnantCleanupStarted",false]) exitWith {true};
 ITW_CLASH_CrewRemnantCleanupStarted = true;
-ITW_CLASH_CrewRemnantCleanupVersion = 4;
+ITW_CLASH_CrewRemnantCleanupVersion = 5;
 ITW_CLASH_CrewRemnantGrace = missionNamespace getVariable [
     "ITW_CLASH_CrewRemnantGrace",20
 ];
@@ -31,6 +31,33 @@ ITW_CLASH_CrewRemnantMaxSurvivors = missionNamespace getVariable [
     else's reservation. Every other reservation still protects the crew.
 */
 ITW_CLASH_CrewRemnantQuarantined = [];
+
+/*
+    Version 5: crews built outside HAL (Hark, 2026-11-03: "army drivers,
+    marine pilots" piling up over a four-hour game).
+
+    Commander-support aircraft, CASEVAC helicopters and ground MEDEVAC
+    vehicles are spawned by their own owners, so their crews were never on
+    either DualHAL list, and those owners only remove men still in a seat
+    (deleteVehicleCrew, Supports_fnc_Despawn on egress). A pilot who ejected
+    or a driver who bailed from a disabled truck stayed for the rest of the
+    game. The owners register the crew here at spawn. Nothing happens while
+    the vehicle can move; once it is lost the crew is quarantined like any
+    other, which also makes it a CSAR candidate, and then deleted.
+*/
+ITW_CLASH_CrewRemnantWatched = [];
+
+ITW_CLASH_CrewRemnant_fnc_Watch = {
+    params ["_group","_veh","_source"];
+    if (
+        isNull _group
+        || {isNull _veh}
+        || {isNil "ITW_CLASH_DualHAL_fnc_MarkVehicleCrew"}
+    ) exitWith {false};
+    [_group,_veh,_source] call ITW_CLASH_DualHAL_fnc_MarkVehicleCrew;
+    ITW_CLASH_CrewRemnantWatched pushBackUnique _group;
+    true
+};
 
 ITW_CLASH_CrewRemnant_fnc_Log = {
     params ["_event",["_payload",[]]];
@@ -96,6 +123,13 @@ ITW_CLASH_CrewRemnant_fnc_RemoveHAL = {
 */
 ITW_CLASH_CrewRemnant_fnc_IsReserved = {
     params ["_group"];
+    // v5: a watched crew's own owner marks (its support, CASEVAC or MEDEVAC
+    // flag) describe the vehicle's job, which ended when the vehicle was lost.
+    if (_group in ITW_CLASH_CrewRemnantWatched) exitWith {
+        _group getVariable ["ITW_CLASH_RecoveryOwned",false]
+        || {_group getVariable ["itwDelivery",false]}
+        || {_group getVariable ["ITW_CLASH_CSAR",false]}
+    };
     if !(_group in ITW_CLASH_CrewRemnantQuarantined) exitWith {
         [_group] call ITW_CLASH_DualHAL_fnc_IsLifecycleReserved
     };
@@ -191,6 +225,10 @@ ITW_CLASH_CrewRemnant_fnc_VehicleState = {
             !isNull _x && {((units _x) findIf {alive _x}) >= 0}
         };
         _groups append ITW_CLASH_CrewRemnantQuarantined;
+        ITW_CLASH_CrewRemnantWatched = ITW_CLASH_CrewRemnantWatched select {
+            !isNull _x && {((units _x) findIf {alive _x}) >= 0}
+        };
+        _groups append ITW_CLASH_CrewRemnantWatched;
         _groups = _groups arrayIntersect _groups;
 
         {
@@ -204,7 +242,11 @@ ITW_CLASH_CrewRemnant_fnc_VehicleState = {
 
             private _survivors = units _group select {alive _x};
             if (_survivors isEqualTo []) then {continue};
-            if (count _survivors > ITW_CLASH_CrewRemnantMaxSurvivors) then {
+            // A watched crew is crew by construction; a CH-53 flies five.
+            if (
+                count _survivors > ITW_CLASH_CrewRemnantMaxSurvivors
+                && {!(_group in ITW_CLASH_CrewRemnantWatched)}
+            ) then {
                 _group setVariable ["ITW_CLASH_CrewRemnantSince",-1];
                 continue
             };
@@ -279,7 +321,7 @@ ITW_CLASH_CrewRemnant_fnc_VehicleState = {
 
 ITW_CLASH_CrewRemnantCleanupReady = true;
 diag_log format [
-    "CLASH BOOT | crew-remnant-cleanup-ready | version=%1 maxSurvivors=%2 grace=%3 playerRadius=%4 vehicleCrewOnly=true walksQuarantined=true dropsStaleWithdrawal=true csarMayHold=true",
+    "CLASH BOOT | crew-remnant-cleanup-ready | version=%1 maxSurvivors=%2 grace=%3 playerRadius=%4 vehicleCrewOnly=true walksQuarantined=true dropsStaleWithdrawal=true csarMayHold=true watchesOwnerCrews=supports,casevac,medevac",
     ITW_CLASH_CrewRemnantCleanupVersion,
     ITW_CLASH_CrewRemnantMaxSurvivors,
     ITW_CLASH_CrewRemnantGrace,

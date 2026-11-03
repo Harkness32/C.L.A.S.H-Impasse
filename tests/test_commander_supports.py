@@ -122,7 +122,7 @@ def test_every_support_is_live_by_default():
     # v3 (Hark, 2026-10-16): unlock all of them. Shadow mode stays one
     # variable away, and each flavor keeps its own switch. v4 keeps that.
     core = code("ITW_CLASH_Supports.sqf")
-    assert "ITW_CLASH_SupportsVersion = 15;" in core
+    assert "ITW_CLASH_SupportsVersion = 16;" in core
     assert '["ITW_CLASH_SupportsDryRun",false]' in core
     for flavor in ["UAV", "Bomb", "Guided", "Carpet", "AirborneHeli", "AirbornePlane", "VehicleDrop"]:
         assert f'["ITW_CLASH_Supports{flavor}Enabled",true]' in core, flavor
@@ -411,13 +411,39 @@ def test_the_jump_is_impasses_own():
     assert "[_veh,_jumpers] call ITW_CLASH_HALUnload_fnc_StickLead" in run
 
 
-def test_a_broken_off_drop_removes_squads_that_never_landed():
-    run = function_body(code("ITW_CLASH_SupportsAirborne.sqf"), "ITW_CLASH_SupportsAirborne_fnc_Run")
+def test_a_broken_off_drop_flies_its_squads_home():
+    """v8, Hark 2026-11-03: "guys ejected and got deleted". A breakoff no
+    longer moves the squads out over the zone; they ride home aboard and go
+    with the aircraft, or come down as survivors if it is lost on the way."""
+    airborne = code("ITW_CLASH_SupportsAirborne.sqf")
+    run = function_body(airborne, "ITW_CLASH_SupportsAirborne_fnc_Run")
     tail = run[run.index("switch (_result#0) do {"):]
     default = tail[tail.index("default {"):]
-    assert "[_squads] call ITW_CLASH_SupportsAirborne_fnc_DeleteSquads;" in default
+    assert "DeleteSquads" not in default
+    assert "[_support,_veh,_squads] spawn ITW_CLASH_SupportsAirborne_fnc_RideHome;" in default
+    assert "call ITW_CLASH_SupportsAirborne_fnc_LogBreakoff;" in default
     lost = tail[tail.index('case "LOST": {'):tail.index("default {")]
     assert '"survived-loss"] spawn ITW_CLASH_SupportsAirborne_fnc_HandOff' in lost
+    home = function_body(airborne, "ITW_CLASH_SupportsAirborne_fnc_RideHome")
+    assert "isNull _veh || {!alive _veh} || {!canMove _veh}" in home
+    assert home.index("if (isNull _veh) exitWith {") < home.index("[_squads] call ITW_CLASH_SupportsAirborne_fnc_DeleteSquads;")
+    assert '"survived-loss"] spawn ITW_CLASH_SupportsAirborne_fnc_HandOff' in home
+
+
+def test_every_run_flies_through_the_drop_zone():
+    """v8: a waypoint on the zone, then one past it. Altis engine runs: far
+    waypoint only 181-365 m off the line at release, through the zone 21-59 m."""
+    airborne = code("ITW_CLASH_SupportsAirborne.sqf")
+    waypoints = function_body(airborne, "ITW_CLASH_SupportsAirborne_fnc_RunWaypoints")
+    assert waypoints.index("[_dz,if (_plane)") < waypoints.index("[_dz getPos [1000,_heading],200]")
+    assert "ITW_CLASH_SupportsAirborneZoneRadiusHeli" in waypoints
+    assert "ITW_CLASH_SupportsAirborneZoneRadiusPlane" in waypoints
+    for name, flag in [("ITW_CLASH_SupportsAirborne_fnc_Run", "_plane"), ("ITW_CLASH_SupportsAirborne_fnc_RunVehicle", "_airdrop")]:
+        run = function_body(airborne, name)
+        assert f"[_group,_dz,_heading,{flag}] call ITW_CLASH_SupportsAirborne_fnc_RunWaypoints;" in run, name
+        assert "_dz getPos [1000,_heading]" not in run, name
+    assert '"ITW_CLASH_SupportsAirborneZoneRadiusHeli",100' in airborne
+    assert '"ITW_CLASH_SupportsAirborneZoneRadiusPlane",300' in airborne
 
 
 def test_the_capture_order_is_written_as_hals_dispatcher_writes_it():

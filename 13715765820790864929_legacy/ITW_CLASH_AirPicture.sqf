@@ -8,7 +8,7 @@ if (isNil "ITW_CLASH_DualHAL_fnc_IsAntiArmourAmmo") exitWith {
 };
 
 ITW_CLASH_AirPictureStarted = true;
-ITW_CLASH_AirPictureVersion = 6;
+ITW_CLASH_AirPictureVersion = 7;
 ITW_CLASH_AirPictureReady = false;
 
 /*
@@ -226,7 +226,14 @@ ITW_CLASH_AirPicture_fnc_AmmoArmourRole = {
     if (_ammo isEqualTo "") exitWith {_role};
     private _config = configFile >> "CfgAmmo" >> _ammo;
     private _simulation = toLowerANSI getText (_config >> "simulation");
-    if (_simulation in ["shotbullet","shotshell"] && {getNumber (_config >> "hit") > ITW_CLASH_AirPictureCannonHit}) then {
+    // v7: a lobbed 40 mm grenade hits for 100 and is still not a cannon (the
+    // ACV-P's Mk19 read as an IFV); the Checkbook's grenade speed, 185 m/s
+    // grenades against the BMP-1's 350.
+    if (
+        _simulation in ["shotbullet","shotshell"]
+        && {getNumber (_config >> "hit") > ITW_CLASH_AirPictureCannonHit}
+        && {getNumber (_config >> "typicalSpeed") >= (missionNamespace getVariable ["ITW_CLASH_DualHALGrenadeSpeed",250])}
+    ) then {
         _role set ["cannon",true];
     };
     if !([_ammo] call ITW_CLASH_DualHAL_fnc_IsAntiArmourAmmo) exitWith {_role};

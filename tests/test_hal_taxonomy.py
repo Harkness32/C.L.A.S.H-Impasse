@@ -471,7 +471,7 @@ def test_hunting_armour_is_a_role_not_a_capability():
 
 def test_the_armour_roles_are_read_off_the_round():
     source = text("ITW_CLASH_AirPicture.sqf")
-    assert "ITW_CLASH_AirPictureVersion = 6;" in source
+    assert "ITW_CLASH_AirPictureVersion = 7;" in source
     body = code_only(function_body(source, "ITW_CLASH_AirPicture_fnc_AmmoArmourRole"))
     for name in ["ITW_CLASH_AirPictureTankGunSpeed", "ITW_CLASH_AirPictureHeavyMissilePenetration",
                  "ITW_CLASH_AirPictureCannonHit", '_simulation isEqualTo "shotmissile"', '"submunitionAmmo"']:
@@ -490,6 +490,16 @@ def test_a_lobbed_grenade_is_not_anti_armour():
     gate = body.index('["shotshell","shotsubmunitions"]')
     assert "typicalSpeed" in body[gate:gate + 200]
     assert body.index("exitWith {false};") < body.index("aiAmmoUsageFlags")
+
+
+def test_a_lobbed_grenade_is_not_a_cannon():
+    """The ACV-P's Mk19 (G_40mm_HEDP, hit 100) read as an IFV's autocannon."""
+    source = text("ITW_CLASH_AirPicture.sqf")
+    body = code_only(function_body(source, "ITW_CLASH_AirPicture_fnc_AmmoArmourRole"))
+    cannon = body[:body.index('_role set ["cannon",true];')]
+    assert '"ITW_CLASH_DualHALGrenadeSpeed",250' in cannon
+    assert 'getNumber (_config >> "typicalSpeed") >=' in cannon
+    assert "ITW_CLASH_AirPictureCannonHit" in cannon
 
 
 def test_the_advanced_msta_never_spawns():

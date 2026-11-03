@@ -17,8 +17,8 @@ def body(text, name):
 
 
 def test_versions():
-    assert "ITW_CLASH_SupportsVersion = 15;" in CORE
-    assert "ITW_CLASH_SupportsAirborneVersion = 7;" in AIRBORNE
+    assert "ITW_CLASH_SupportsVersion = 16;" in CORE
+    assert "ITW_CLASH_SupportsAirborneVersion = 8;" in AIRBORNE
 
 
 def test_a_tiltrotor_is_a_vtol_plane_and_a_c130_is_not():

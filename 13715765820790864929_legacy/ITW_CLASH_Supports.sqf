@@ -8,7 +8,7 @@ if (isNil "ITW_CLASH_Knowledge_fnc_Contacts") exitWith {
 };
 
 ITW_CLASH_SupportsStarted = true;
-ITW_CLASH_SupportsVersion = 15;
+ITW_CLASH_SupportsVersion = 16;
 ITW_CLASH_SupportsReady = false;
 
 /*
@@ -726,6 +726,50 @@ ITW_CLASH_Supports_fnc_IsFightingAPC = {
     && {(["transportAmmo","transportFuel","transportRepair"] findIf {getNumber (_cfg >> _x) > 100}) < 0}
 };
 
+/*
+    v16 (Hark, 2026-11-03: "upgrade the drops to only drop IFV's, give some good
+    ROI on dropping in vehicles to the front"). An IFV is a fighting APC with
+    an autocannon (AirPicture's cannon: hit over 40, not a lobbed grenade) and
+    seats for a squad: Bradley, Dragoon, ACV-30, BMPs, BMDs, BTR-80A, Bumerang,
+    Kurganets. Machine-gun and grenade-launcher carriers (Strykers, ACV-P,
+    AMPV, BTR-60/70/80) and the near-seatless (M1134, BMD-4M, Sprut) stay off.
+    The factions' own IFV tag is not used: it files BMDs as airborne and the
+    M1134 TOW carrier as an IFV (engine probe of 2026-11-03).
+
+    The turrets are walked here, not through AirPicture's ConfigMagazines: the
+    BMP-1 and BMP-2 gunner's seat is a person turret, which that reader skips,
+    so their 73 mm and 30 mm guns were invisible to it. Only cargo seats are
+    skipped here.
+*/
+ITW_CLASH_SupportsIFVMinSeats = missionNamespace getVariable ["ITW_CLASH_SupportsIFVMinSeats",4];
+ITW_CLASH_Supports_fnc_IsIFV = {
+    params ["_class"];
+    if (isNil "ITW_CLASH_AirPicture_fnc_AmmoArmourRole") exitWith {false};
+    private _magazines = [];
+    private _walk = {
+        params ["_turrets"];
+        {
+            if ((getText (_x >> "proxyType")) isNotEqualTo "CPCargo") then {
+                _magazines append getArray (_x >> "magazines");
+            };
+            [_x >> "Turrets"] call _walk;
+        } forEach ("true" configClasses _turrets);
+    };
+    [configFile >> "CfgVehicles" >> _class >> "Turrets"] call _walk;
+    private _cannon = false;
+    private _tankGun = false;
+    {
+        private _role = [getText (configFile >> "CfgMagazines" >> _x >> "ammo")] call
+            ITW_CLASH_AirPicture_fnc_AmmoArmourRole;
+        if (_role getOrDefault ["cannon",false]) then {_cannon = true};
+        if (_role getOrDefault ["tankGun",false]) then {_tankGun = true};
+    } forEach (_magazines arrayIntersect _magazines);
+    // Hark, 2026-11-03: "keep the sprut, kinda gnarly little thing." An
+    // airborne gun carrier with a real tank gun goes without seats; among the
+    // fighting APCs that is the 2S25 alone.
+    _tankGun || {_cannon && {([_class] call ITW_CLASH_Supports_fnc_CargoSeats) >= ITW_CLASH_SupportsIFVMinSeats}}
+};
+
 ITW_CLASH_Supports_fnc_DeliveryVehicles = {
     params ["_side",["_anyVehicle",false]];
     private _friendly = !isNil "ITW_PlayerSide" && {_side isEqualTo ITW_PlayerSide};
@@ -746,6 +790,7 @@ ITW_CLASH_Supports_fnc_DeliveryVehicles = {
                 && {_class isKindOf "LandVehicle"}
                 && {!(_class in _airDefence)}
                 && {[_class] call ITW_CLASH_Supports_fnc_IsFightingAPC}
+                && {[_class] call ITW_CLASH_Supports_fnc_IsIFV}
                 && {_anyVehicle || {getNumber (configFile >> "CfgVehicles" >> _class >> "VehicleTransport" >> "Cargo" >> "canBeTransported") == 1}}
             ) then {_vehicles pushBackUnique _class};
         } forEach _list;
@@ -2488,6 +2533,13 @@ ITW_CLASH_Supports_fnc_SpawnAircraft = {
     _group setCombatMode "BLUE";
     _group allowFleeing 0;
     _group deleteGroupWhenEmpty true;
+    // v16: Egress despawns a crew only with its aircraft. One that outlives a
+    // shoot-down (ejected, or walked away from a crash) is the remnant
+    // cleanup's, and a CSAR job first on the player's side.
+    if (!isNil "ITW_CLASH_CrewRemnant_fnc_Watch") then {
+        [_group,_veh,"support-" + toLowerANSI (_support getOrDefault ["flavor","aircraft"])] call
+            ITW_CLASH_CrewRemnant_fnc_Watch;
+    };
     [_group] call ITW_CLASH_Knowledge_fnc_RegisterSensorGroup;
 
     (_support get "assets") pushBack _veh;

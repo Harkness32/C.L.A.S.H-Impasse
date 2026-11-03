@@ -3,7 +3,7 @@
 if (!isServer) exitWith {};
 if (missionNamespace getVariable ["ITW_CLASH_GroundMEDEVAC_VehiclePolicyStarted",false]) exitWith {};
 ITW_CLASH_GroundMEDEVAC_VehiclePolicyStarted = true;
-ITW_CLASH_GroundMEDEVAC_VehiclePolicyVersion = 3;
+ITW_CLASH_GroundMEDEVAC_VehiclePolicyVersion = 4;
 
 /*
     Ground MEDEVAC vehicle policy
@@ -290,6 +290,11 @@ ITW_CLASH_GroundMEDEVAC_fnc_SpawnVehicle = {
         ALLOW_DAMAGE(_veh,true);
         {ALLOW_DAMAGE(_x,true)} forEach crew _veh;
         {_x addCuratorEditableObjects [[_veh] + units _crewGroup,true]} forEach allCurators;
+        // v4: CleanupVehicle removes only men still in a seat; a driver who
+        // bails from a disabled truck is the remnant cleanup's.
+        if (!isNil "ITW_CLASH_CrewRemnant_fnc_Watch") then {
+            [_crewGroup,_veh,"medevac"] call ITW_CLASH_CrewRemnant_fnc_Watch;
+        };
 
         if (_bypassingCountCap) then {
             ["cap-bypass",[

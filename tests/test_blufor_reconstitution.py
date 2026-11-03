@@ -206,7 +206,7 @@ def test_late_recovery_overrides_preserve_side_symmetric_contexts():
     air = mission("ITW_CLASH_CASEVAC_AirOpsFix.sqf")
     ground_policy = mission("ITW_CLASH_GroundMEDEVAC_VehiclePolicy.sqf")
 
-    assert "ITW_CLASH_CASEVAC_AirOpsFixVersion = 3;" in air
+    assert "ITW_CLASH_CASEVAC_AirOpsFixVersion = 4;" in air
     assert '["_recoverySide",sideUnknown]' in air
     assert "ITW_AtkReconstitutionTransportContexts" in air
     assert "toUpperANSI str _recoverySide" in air
@@ -214,7 +214,7 @@ def test_late_recovery_overrides_preserve_side_symmetric_contexts():
     assert "_side != ITW_EnemySide" not in air
     assert "symmetricSides=true" in air
 
-    assert "ITW_CLASH_GroundMEDEVAC_VehiclePolicyVersion = 3;" in ground_policy
+    assert "ITW_CLASH_GroundMEDEVAC_VehiclePolicyVersion = 4;" in ground_policy
     assert '["_recoverySide",sideUnknown]' in ground_policy
     assert "ITW_AtkReconstitutionTransportContexts" in ground_policy
     assert "toUpperANSI str _recoverySide" in ground_policy

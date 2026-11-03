@@ -51,7 +51,7 @@ def test_the_player_logistics_role_is_written_through_both_ways():
 def test_lifecycle_sweeps_take_a_group_out_of_the_global_too():
     for name, version in [
         ("ITW_CLASH_ServiceLifecycle.sqf", "ITW_CLASH_ServiceLifecycleVersion = 5;"),
-        ("ITW_CLASH_CrewRemnantCleanup.sqf", "ITW_CLASH_CrewRemnantCleanupVersion = 4;"),
+        ("ITW_CLASH_CrewRemnantCleanup.sqf", "ITW_CLASH_CrewRemnantCleanupVersion = 5;"),
     ]:
         source = code(name)
         assert f"[_group,[\"AmmoDrop\"],false] call {PARITY};" in source, name

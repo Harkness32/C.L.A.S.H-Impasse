@@ -910,7 +910,25 @@ The setup delay is varied per request (45 to 120 s) and never announced.
     carries nothing. At the release point the vehicle is built crewed, put
     behind and below the plane and parachuted, as Antistasi does. It takes the
     side's fighting APCs and IFVs within the plane's rated load, at random: no
-    cars, no tanks, nothing medical, logistic or anti-air (v13).
+    cars, no tanks, nothing medical, logistic or anti-air (v13). Since core v16
+    (Hark, 2026-11-03: "only drop IFV's") only IFVs: an autocannon that is not
+    a lobbed grenade, read from every turret but the cargo seats, and four or
+    more seats for a squad (`Supports_fnc_IsIFV`). In the engine on 2026-11-03
+    that is the Dragoon and ACV-30 for the US (the M2A3, at 30 t, is over the
+    C-130J's rated 28 t) and the BMP-1/2/3 families, BMDs, BTR-80A and
+    Bumerang/Kurganets IFVs for Russia. Strykers, ACV-P, AMPVs, BTR-60/70/80,
+    the M1134 and BMD-4M stay off. A real tank gun needs no seats, so the 2S25
+    Sprut goes too (Hark: "keep the sprut"). Russia has no transport plane or
+    vehicle-carrying helicopter, so its side never runs a vehicle drop.
+  - **The run (airborne v8, 2026-11-03):** every drop, troops or vehicle,
+    flies a waypoint on the drop zone and one 1000 m past it, not the far one
+    alone. The 2026-11-02 game broke off 7 of 17 helicopter drops and all 3
+    C-130 vehicle drops as passed-wide: the AI drifts 400-700 m off the line on
+    the way in and the far waypoint never brings it back. Altis engine runs,
+    same spawns and zones: far waypoint only 181-365 m off at release, through
+    the zone 21-59 m. A run that still breaks off keeps its squads aboard; they
+    fly home and go with the aircraft (v1-v7 moved them out and deleted them
+    over the zone), and a `breakoff` line says where the aircraft was.
   - **Vehicle (v8, Hark 2B):** the side's armed and dual-role cars, then its
     APCs, then its tanks, in a random order within each, each only if the
     engine can carry it at all (`VehicleTransport >> Cargo >>

@@ -8,7 +8,7 @@ if (isNil "ITW_CLASH_Supports_fnc_SpawnAircraft") exitWith {
 };
 
 ITW_CLASH_SupportsAirborneStarted = true;
-ITW_CLASH_SupportsAirborneVersion = 7;
+ITW_CLASH_SupportsAirborneVersion = 8;
 ITW_CLASH_SupportsAirborneReady = false;
 
 /*
@@ -39,7 +39,7 @@ ITW_CLASH_SupportsAirborneReady = false;
 
     Money: delivered is spent; lost with the aircraft is spent; a run that
     breaks off with the aircraft alive is refunded, and its squads, which
-    never touched the ground, are removed.
+    never touched the ground, fly home aboard and go with the aircraft (v8).
 
     v2 (2026-10-17): the vehicle is no longer the plane drop's add-on built
     out of thin air at release; it is its own support (fnc_RunVehicle),
@@ -81,6 +81,9 @@ ITW_CLASH_SupportsAirborneDZOffset = missionNamespace getVariable ["ITW_CLASH_Su
 ITW_CLASH_SupportsAirborneDZSearch = missionNamespace getVariable ["ITW_CLASH_SupportsAirborneDZSearch",150];
 // Further off the line than this at release is not a run.
 ITW_CLASH_SupportsAirborneCrossLimit = missionNamespace getVariable ["ITW_CLASH_SupportsAirborneCrossLimit",350];
+// v8: the drop zone waypoint's completion radius (fnc_RunWaypoints).
+ITW_CLASH_SupportsAirborneZoneRadiusHeli = missionNamespace getVariable ["ITW_CLASH_SupportsAirborneZoneRadiusHeli",100];
+ITW_CLASH_SupportsAirborneZoneRadiusPlane = missionNamespace getVariable ["ITW_CLASH_SupportsAirborneZoneRadiusPlane",300];
 ITW_CLASH_SupportsAirborneRunTimeout = missionNamespace getVariable ["ITW_CLASH_SupportsAirborneRunTimeout",300];
 ITW_CLASH_SupportsAirborneFlareRange = missionNamespace getVariable ["ITW_CLASH_SupportsAirborneFlareRange",1200];
 // A squad smaller than this is not a squad and is not flown.
@@ -524,6 +527,63 @@ ITW_CLASH_SupportsAirborne_fnc_AirdropVehicle = {
 };
 
 /*
+    v8 (Hark, 2026-11-03: "yes, fix drops"). The run is a waypoint on the drop
+    zone and one past it on the same heading, not the far one alone. With only
+    the far waypoint the AI drifts off the line on the way in and never comes
+    back to the zone: in the 2026-11-02 game 7 of 17 helicopter drops and all 3
+    C-130 vehicle drops broke off passed-wide. Altis engine runs of the game's
+    own spawns and zones, same aircraft both ways: far waypoint only, a CH-53
+    181 and 365 m off the line at release and a C-130 308 m; through the zone,
+    21, 35 and 59 m.
+*/
+ITW_CLASH_SupportsAirborne_fnc_RunWaypoints = {
+    params ["_group","_dz","_heading","_plane"];
+    {deleteWaypoint _x} forEachReversed (waypoints _group);
+    {
+        _x params ["_position","_radius"];
+        private _wp = _group addWaypoint [_position,0];
+        _wp setWaypointType "MOVE";
+        _wp setWaypointSpeed "FULL";
+        _wp setWaypointBehaviour "CARELESS";
+        _wp setWaypointCombatMode "BLUE";
+        _wp setWaypointCompletionRadius _radius;
+    } forEach [
+        [_dz,if (_plane) then {ITW_CLASH_SupportsAirborneZoneRadiusPlane} else {ITW_CLASH_SupportsAirborneZoneRadiusHeli}],
+        [_dz getPos [1000,_heading],200]
+    ];
+};
+
+// Where a run that did not release was, for the next RPT.
+ITW_CLASH_SupportsAirborne_fnc_LogBreakoff = {
+    params ["_support","_veh","_dz","_heading","_detail"];
+    if (isNull _veh) exitWith {};
+    ([getPosATL _veh,_dz,_heading] call ITW_CLASH_Supports_fnc_AlongCross) params ["_along","_cross"];
+    ["breakoff",[
+        _support get "id",_support get "sign",typeOf _veh,_detail,
+        round _along,round _cross,round (_veh distance2D _dz),round ((getPos _veh)#2),round speed _veh
+    ]] call ITW_CLASH_SupportsAirborne_fnc_Log;
+};
+
+/*
+    v8. A run that breaks off keeps its squads aboard. v1-v7 moved them out and
+    deleted them over the zone (Hark: "guys ejected and got deleted"). They
+    ride home and go with the aircraft when Egress despawns it, out of sight.
+    If the aircraft is lost on the way out, whoever lives is ours on the
+    ground, as with a loss on the way in.
+*/
+ITW_CLASH_SupportsAirborne_fnc_RideHome = {
+    params ["_support","_veh","_squads"];
+    scriptName "ITW_CLASH_SupportsAirborne_RideHome";
+    waitUntil {sleep 2; isNull _veh || {!alive _veh} || {!canMove _veh}};
+    if (isNull _veh) exitWith {
+        // Despawned with its crew and cargo; anyone left in the squads goes too.
+        [_squads] call ITW_CLASH_SupportsAirborne_fnc_DeleteSquads;
+    };
+    [_veh,_squads,false] call ITW_CLASH_SupportsAirborne_fnc_HoldCargo;
+    {[_support,_x,"survived-loss"] spawn ITW_CLASH_SupportsAirborne_fnc_HandOff} forEach _squads;
+};
+
+/*
     v2. Vehicle delivery, a support of its own (the core's VEHICLE_DROP). The
     carrier (the side's strongest lifter) spawns on the run-in with the vehicle
     already inside it, flies one straight line through the zone at
@@ -587,15 +647,9 @@ ITW_CLASH_SupportsAirborne_fnc_RunVehicle = {
         ]] call ITW_CLASH_SupportsAirborne_fnc_Log;
     };
 
-    // One straight line through the zone and on past it.
+    // Through the zone and on past it (v8).
     _veh flyInHeight _height;
-    {deleteWaypoint _x} forEachReversed (waypoints _group);
-    private _wp = _group addWaypoint [_dz getPos [1000,_heading],0];
-    _wp setWaypointType "MOVE";
-    _wp setWaypointSpeed "FULL";
-    _wp setWaypointBehaviour "CARELESS";
-    _wp setWaypointCombatMode "BLUE";
-    _wp setWaypointCompletionRadius 200;
+    [_group,_dz,_heading,_airdrop] call ITW_CLASH_SupportsAirborne_fnc_RunWaypoints;
 
     private _deadline = time + ITW_CLASH_SupportsAirborneRunTimeout;
     private _flared = false;
@@ -661,6 +715,7 @@ ITW_CLASH_SupportsAirborne_fnc_RunVehicle = {
             };
         };
         default {
+            [_support,_veh,_dz,_heading,_result#1] call ITW_CLASH_SupportsAirborne_fnc_LogBreakoff;
             // Never down, never anyone else's.
             if (!isNull _car) then {
                 {deleteVehicle _x} forEach (crew _car);
@@ -729,19 +784,13 @@ ITW_CLASH_SupportsAirborne_fnc_Run = {
     {_aboard append ((units _x) select {alive _x})} forEach _squads;
     private _keep = [[],[],false];
 
-    // One straight line through the zone and on past it.
+    // Through the zone and on past it (v8).
     _veh flyInHeight _height;
     if (_plane) then {
         private _floor = (getTerrainHeightASL _dz) + _height;
         _veh flyInHeightASL [_floor,_floor,_floor];
     };
-    {deleteWaypoint _x} forEachReversed (waypoints _group);
-    private _wp = _group addWaypoint [_dz getPos [1000,_heading],0];
-    _wp setWaypointType "MOVE";
-    _wp setWaypointSpeed "FULL";
-    _wp setWaypointBehaviour "CARELESS";
-    _wp setWaypointCombatMode "BLUE";
-    _wp setWaypointCompletionRadius 200;
+    [_group,_dz,_heading,_plane] call ITW_CLASH_SupportsAirborne_fnc_RunWaypoints;
 
     private _deadline = time + ITW_CLASH_SupportsAirborneRunTimeout;
     private _flared = false;
@@ -797,8 +846,9 @@ ITW_CLASH_SupportsAirborne_fnc_Run = {
             {[_support,_x,"survived-loss"] spawn ITW_CLASH_SupportsAirborne_fnc_HandOff} forEach _squads;
         };
         default {
-            // Never touched the ground, never existed for anyone else.
-            [_squads] call ITW_CLASH_SupportsAirborne_fnc_DeleteSquads;
+            // v8: still aboard, home with the aircraft (fnc_RideHome).
+            [_support,_veh,_dz,_heading,_result#1] call ITW_CLASH_SupportsAirborne_fnc_LogBreakoff;
+            [_support,_veh,_squads] spawn ITW_CLASH_SupportsAirborne_fnc_RideHome;
         };
     };
     // On past the zone, a turn on the colder side, and home.

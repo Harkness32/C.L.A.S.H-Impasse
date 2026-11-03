@@ -3,7 +3,7 @@
 if (!isServer) exitWith {};
 if (missionNamespace getVariable ["ITW_CLASH_CASEVAC_AirOpsFixStarted",false]) exitWith {};
 ITW_CLASH_CASEVAC_AirOpsFixStarted = true;
-ITW_CLASH_CASEVAC_AirOpsFixVersion = 3;
+ITW_CLASH_CASEVAC_AirOpsFixVersion = 4;
 
 // CASEVAC itself is loaded asynchronously. Wait for the function surface before
 // correcting the air-operations contract:
@@ -119,6 +119,11 @@ ITW_CLASH_CASEVAC_fnc_SpawnHeli = {
         ALLOW_DAMAGE(_heli,true);
         {ALLOW_DAMAGE(_x,true)} forEach crew _heli;
         {_x addCuratorEditableObjects [[_heli] + units _crewGroup,true]} forEach allCurators;
+        // v4: CleanupHeli removes only men still in a seat; a crew that
+        // outlives a shot-down helicopter is the remnant cleanup's.
+        if (!isNil "ITW_CLASH_CrewRemnant_fnc_Watch") then {
+            [_crewGroup,_heli,"casevac"] call ITW_CLASH_CrewRemnant_fnc_Watch;
+        };
 
         if (_bypassingCountCap) then {
             ["cap-bypass",[

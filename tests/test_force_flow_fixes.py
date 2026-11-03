@@ -53,7 +53,7 @@ def test_wheeled_aa_and_service_trucks_leave_the_car_rows_before_the_interspersi
 
 def test_the_ai_cap_no_longer_holds_a_drop_or_a_wave():
     core = text("ITW_CLASH_Supports.sqf")
-    assert "ITW_CLASH_SupportsVersion = 15;" in core
+    assert "ITW_CLASH_SupportsVersion = 16;" in core
     assert "NO_HEADROOM" not in core
     assert "fnc_Headroom" not in core
 
