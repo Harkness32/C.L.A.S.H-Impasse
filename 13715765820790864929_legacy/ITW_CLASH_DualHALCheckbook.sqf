@@ -4,7 +4,7 @@ if (!isServer) exitWith {false};
 if (missionNamespace getVariable ["ITW_CLASH_DualHALCheckbookStarted",false]) exitWith {true};
 
 ITW_CLASH_DualHALCheckbookStarted = true;
-ITW_CLASH_DualHALCheckbookVersion = 10;
+ITW_CLASH_DualHALCheckbookVersion = 11;
 ITW_CLASH_DualHALReady = false;
 ITW_CLASH_CheckbookEnabled = true;
 ITW_CLASH_CommanderRegistry = createHashMap;
@@ -776,6 +776,12 @@ ITW_CLASH_DualHAL_fnc_TrackAsset = {
 // Engine's own anti-armour designation: CfgAmmo aiAmmoUsageFlags bit 512
 // ("64 + 128 + 512" style text or a number), checked on the ammo and its
 // submunition so tank guns, IFV APFSDS, ATGMs and AT rockets all qualify.
+// Hark, 2026-11-02: "GL's shouldn't be sent against tanks." A lobbed grenade is
+// not an anti-armour round whatever its flags say: RHS marks the Mk19's 40 mm
+// HEDP with bit 512 on its penetrator, which made Mk19 MRAPs answers to tanks.
+// Measured: Mk19 and AGS-30 grenades fly at 185 m/s, the slowest real AT gun
+// round (BMP-1's PG-15V) at 350.
+ITW_CLASH_DualHALGrenadeSpeed = missionNamespace getVariable ["ITW_CLASH_DualHALGrenadeSpeed",250];
 ITW_CLASH_DualHAL_fnc_IsAntiArmourAmmo = {
     params ["_ammo"];
     private _flagsOf = {
@@ -786,6 +792,10 @@ ITW_CLASH_DualHAL_fnc_IsAntiArmourAmmo = {
         _sum
     };
     private _config = configFile >> "CfgAmmo" >> _ammo;
+    if (
+        (toLowerANSI getText (_config >> "simulation")) in ["shotshell","shotsubmunitions"]
+        && {getNumber (_config >> "typicalSpeed") < ITW_CLASH_DualHALGrenadeSpeed}
+    ) exitWith {false};
     private _flags = [_config >> "aiAmmoUsageFlags"] call _flagsOf;
     if ((floor (_flags / 512)) mod 2 == 1) exitWith {true};
     private _sub = _config >> "submunitionAmmo";

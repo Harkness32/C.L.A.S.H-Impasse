@@ -1145,6 +1145,31 @@ private _fnClashNoCargoTrucks = {
 va_pCarClassesAttack = va_pCarClassesAttack call _fnClashNoCargoTrucks;
 va_eCarClassesAttack = va_eCarClassesAttack call _fnClashNoCargoTrucks;
 
+// C.L.A.S.H. (Hark, 2026-11-02): classes kept out of every spawn row. The 2S19
+// Msta-S (Advanced) has no artillery scanner, so HAL files it as light armour
+// and drives a howitzer into attacks.
+ITW_CLASH_SpawnExcludedClasses = missionNamespace getVariable [
+    "ITW_CLASH_SpawnExcludedClasses",["HARK_AFRF_V_rts_2s19adv_r"]
+];
+private _clashExcluded = ITW_CLASH_SpawnExcludedClasses apply {toLowerANSI _x};
+{
+    private _row = _x;
+    {
+        private _name = format ["va_%1%2%3",_x,_row select 0,_row select 1];
+        private _classes = missionNamespace getVariable _name;
+        if (!isNil "_classes" && {_classes isEqualType []}) then {
+            missionNamespace setVariable [_name,_classes select {
+                !((toLowerANSI (if (_x isEqualType "") then {_x} else {_x#0})) in _clashExcluded)
+            }];
+        };
+    } forEach ["p","e"];
+} forEach ([["Tank","Apc","Car","Arty","Heli","Plane","Ship","Static","AA","StaticAA","Mortar"],["Classes","ClassesAttack","ClassesDual","ClassesTransport"]] call {
+    params ["_kinds","_suffixes"];
+    private _rows = [];
+    {private _kind = _x; {_rows pushBack [_kind,_x]} forEach _suffixes} forEach _kinds;
+    _rows
+});
+
 // if no transports, we allow some dual versions to act as transports by removing their ammo
 // these 'dualAsTransport' classes are the dual's with the most seats
 va_pCarDualAsTransport  = _pCarClassesDualAsTransport #0;

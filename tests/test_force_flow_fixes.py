@@ -20,7 +20,7 @@ def body(source, name):
 
 def test_a_supplier_is_left_to_hal_autofill_before_any_bucket_is_chosen():
     taxonomy = text("ITW_CLASH_HALTaxonomy.sqf")
-    assert "ITW_CLASH_HALTaxonomyVersion = 5;" in taxonomy
+    assert "ITW_CLASH_HALTaxonomyVersion = 7;" in taxonomy
     classify = body(taxonomy, "ITW_CLASH_HALTaxonomy_fnc_Classify")
     gate = '["transportAmmo","transportFuel","transportRepair"] findIf {getNumber (_vehicleCfg >> _x) > 0}'
     assert gate in classify
@@ -56,6 +56,37 @@ def test_the_ai_cap_no_longer_holds_a_drop_or_a_wave():
     assert "ITW_CLASH_SupportsVersion = 15;" in core
     assert "NO_HEADROOM" not in core
     assert "fnc_Headroom" not in core
+
+
+def test_a_commander_short_of_cas_steps_down_on_a_limit_that_keeps_cas_funded():
+    coverage = text("ITW_CLASH_HALThreatCoverage.sqf")
+    assert "ITW_CLASH_HALThreatCoverageVersion = 8;" in coverage
+    assert '"ITW_CLASH_ThreatCoverageStepDownWait",120' in coverage
+    assert '"ITW_CLASH_ThreatCoverageStepDownInterval",480' in coverage
+    step = body(coverage, "ITW_CLASH_HALThreatCoverage_fnc_StepDown")
+    assert 'if (_capability isNotEqualTo "ANTI_ARMOR_CAS" && {!_contestedGround}) exitWith {_keep};' in step
+    assert 'if (_short <= 0) exitWith {_keep};' in step
+    assert '_groundOpen && {_rested} && {_wait > ITW_CLASH_ThreatCoverageStepDownWait}' in step
+    assert '["GROUND_ANTI_ARMOR","step-down"]' in step
+    assert step.rstrip().endswith('["ANTI_ARMOR_CAS","saving-for-cas"]\n};')
+    cover = body(coverage, "ITW_CLASH_HALThreatCoverage_fnc_Cover")
+    assert cover.index("ITW_CLASH_HALThreatCoverage_fnc_StepDown") < cover.index("ITW_CLASH_Generation_fnc_ETBFulfil")
+    stamp = cover.index('_hq setVariable ["ITW_CLASH_StepDownAt",time]')
+    assert stamp > cover.index('if (_status isNotEqualTo "APPROVED") exitWith')
+    assert "ITW_CLASH_ETBVersion = 2;" in text("ITW_CLASH_EmergingThreatsBudget.sqf")
+
+
+def test_the_ai_cap_counts_infantry_and_never_a_vehicle_crew():
+    attack = text("ITW_Attack.sqf")
+    spawn = body(attack, "ITW_AtkSpawnVeh")
+    assert '_crewGrp setVariable ["ITW_CLASH_CapExempt",true];' in spawn
+    assert spawn.index("_crewGrp setVariable") > spawn.index("vehicle-crew-transaction-aborted")
+    fill_cargo = attack[attack.index("private _fillCargoFn = {"):attack.index("private _contestedObjIndexes = ITW_Zones#ITW_ZoneIndex;")]
+    assert "CapExempt" not in fill_cargo
+    preinit = text("preInit.sqf")
+    assert "ITW_CLASH_CapAccountingVersion = 2;" in preinit
+    exempt = preinit[preinit.index("ITW_CLASH_Cap_fnc_GroupIsExempt = {"):preinit.index("ITW_CLASH_Cap_fnc_ExemptUnits = {")]
+    assert 'getVariable ["ITW_CLASH_VehicleCrewGroup",false]' in exempt
 
 
 def test_a_cargo_truck_leaves_car_attack_after_the_last_split_and_stays_in_dual():

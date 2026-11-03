@@ -3,7 +3,7 @@
 if (!isServer) exitWith {false};
 if (missionNamespace getVariable ["ITW_CLASH_HALTaxonomyStarted",false]) exitWith {true};
 ITW_CLASH_HALTaxonomyStarted = true;
-ITW_CLASH_HALTaxonomyVersion = 5;
+ITW_CLASH_HALTaxonomyVersion = 7;
 ITW_CLASH_HALTaxonomyReady = false;
 
 /*
@@ -82,10 +82,19 @@ ITW_CLASH_HALTaxonomyAdvisoryOnly = missionNamespace getVariable [
 ITW_CLASH_HALTaxonomyPoll = missionNamespace getVariable [
     "ITW_CLASH_HALTaxonomyPoll",60
 ];
+// v6: live soldiers of a class looked at per poll for a launcher.
+ITW_CLASH_HALTaxonomyLoadoutSamples = missionNamespace getVariable [
+    "ITW_CLASH_HALTaxonomyLoadoutSamples",3
+];
 
 // class -> [primary, capabilities, grade]. Also the "already decided" set, so
 // a class costs its config walk once per mission rather than once per poll.
 ITW_CLASH_HALTaxonomyDecided = createHashMap;
+// v7: class -> the weapon roles a spawned one has been seen with (sticky, so a
+// vehicle that has fired off its missiles cannot take them away again).
+ITW_CLASH_HALTaxonomySeenWeapons = createHashMap;
+// v7: the NCCargo seeds this module made, the only ones it may withdraw.
+ITW_CLASH_HALTaxonomyCargoSeeded = createHashMap;
 
 // The buckets this module is willing to speak for. Anything outside this list
 // is the autofill's business and is never seeded or excluded here.
@@ -116,7 +125,7 @@ ITW_CLASH_HALTaxonomy_fnc_Log = {
     leave the class to the autofill.
 */
 ITW_CLASH_HALTaxonomy_fnc_Classify = {
-    params ["_class"];
+    params ["_class",["_seen",createHashMap]];
     if (_class isEqualTo "" || {!isClass (configFile >> "CfgVehicles" >> _class)}) exitWith {[]};
     if (isNil "ITW_CLASH_AirPicture_fnc_ClassProfile") exitWith {[]};
     /*
@@ -131,8 +140,21 @@ ITW_CLASH_HALTaxonomy_fnc_Classify = {
     if ((["transportAmmo","transportFuel","transportRepair"] findIf {getNumber (_vehicleCfg >> _x) > 0}) >= 0) exitWith {[]};
 
     private _profile = [_class] call ITW_CLASH_AirPicture_fnc_ClassProfile;
-    private _antiArmor = _profile get "antiArmor";
-    private _antiAir = _profile get "antiAir";
+    // v7: what a spawned one has been seen carrying counts as well. The engine
+    // pass of 2026-11-02 found 22 ground classes whose weapons exist only on the
+    // spawned vehicle - every BMP-1 and BMP-2, both BMD-4M, the 2S25 Sprut, the
+    // ATGM and Javelin Strykers - filed with no anti-armour at all.
+    private _has = {
+        params ["_key"];
+        (_profile getOrDefault [_key,false]) || {_seen getOrDefault [_key,false]}
+    };
+    private _antiArmor = ["antiArmor"] call _has;
+    private _antiAir = ["antiAir"] call _has;
+    private _antiAirMissile = ["antiAirMissile"] call _has;
+    private _armed = ["armed"] call _has;
+    private _tankGun = ["tankGun"] call _has;
+    private _heavyATMissile = ["heavyATMissile"] call _has;
+    private _cannon = ["cannon"] call _has;
 
     private _isMan = _class isKindOf "Man";
     private _isStatic = _class isKindOf "StaticWeapon";
@@ -173,6 +195,63 @@ ITW_CLASH_HALTaxonomy_fnc_Classify = {
                         _primary = "Art";
                     } else {
                         if (!(_class isKindOf "LandVehicle")) exitWith {};
+                        /*
+                            v7. An unarmed hull is cargo, not a combat vehicle.
+
+                            The M1284 AMPV (Medical) is a Tank with grade 2, so
+                            it was light armour and HAL put it in attack pools.
+                            Leaving it to HAL's autofill would be worse: that
+                            files every Tank as HArmor, the pool sent at tanks.
+                            Cars plus NCCargo is HAL's own shape for an unarmed
+                            transport: NCCargoG is taken out of the cars it
+                            dispatches against threats (HQOrders.sqf:621).
+                        */
+                        if (!_armed) exitWith {
+                            _primary = "Cars";
+                            if (getNumber (_vehicleCfg >> "transportSoldier") > 0) then {
+                                _capabilities pushBack "NCCargo";
+                            };
+                        };
+                        /*
+                            v7. Carrying air-defence missiles keeps a vehicle out
+                            of the anti-armour pools, whatever else it mounts.
+                            Hark, 2026-11-02, of the radar AA: "we should still
+                            remove them from AT pools." The M-SHORAD's 30 mm and
+                            Hellfires had made it LArmorAT, and the CUAS variant
+                            HArmor.
+                        */
+                        /*
+                            v7. Hunting armour is a role, not a capability.
+
+                            Hark, 2026-11-02: "Being able to kill a tank
+                            shouldn't mean AT ... a bradley that encounters a
+                            tank can defend itself but as a defacto, it won't go
+                            looking for a tank." Two kinds hunt: a real tank gun,
+                            and a dedicated carrier of a heavy anti-tank missile
+                            - no cannon, no squad aboard ("BTR-82? need someone
+                            externally to mount the kornet, bad news bears").
+                            RHS BMDs carry their squad in firing-port seats, not
+                            cargo, so both count; turned-out hatches give most
+                            hulls one or two of those, hence the allowance.
+                        */
+                        private _seats = getNumber (_vehicleCfg >> "transportSoldier");
+                        private _countPersonTurrets = {
+                            params ["_turrets"];
+                            {
+                                // A passenger's firing port, not a crew hatch:
+                                // the M1134's commander turret is a person
+                                // turret too.
+                                if (
+                                    getNumber (_x >> "isPersonTurret") > 0
+                                    && {(getText (_x >> "proxyType")) isEqualTo "CPCargo"}
+                                ) then {_seats = _seats + 1};
+                                [_x >> "Turrets"] call _countPersonTurrets;
+                            } forEach ("true" configClasses _turrets);
+                        };
+                        [_vehicleCfg >> "Turrets"] call _countPersonTurrets;
+                        private _carriesSquad = _seats > 2 || {["manySeats"] call _has};
+                        private _dedicatedATGM = _heavyATMissile && {!_cannon} && {!_carriesSquad};
+                        private _fightsArmour = (_tankGun || {_dedicatedATGM}) && {!_antiAirMissile};
                         /*
                             Grade alone is not the armour question.
 
@@ -224,7 +303,8 @@ ITW_CLASH_HALTaxonomy_fnc_Classify = {
                             case (
                                 _grade >= 2
                                 && {_class isKindOf "Tank"}
-                                && {_antiArmor}
+                                && {_tankGun}
+                                && {_fightsArmour}
                             ): {"HArmor"};
                             case (_grade >= 1 && {_armouredChassis || {_antiArmor}}): {"LArmor"};
                             default {"Cars"};
@@ -247,7 +327,7 @@ ITW_CLASH_HALTaxonomy_fnc_Classify = {
                             would enter the same vehicle twice and double its
                             dispatch weight against armour.
                         */
-                        if (_primary isEqualTo "LArmor" && {_antiArmor}) then {
+                        if (_primary isEqualTo "LArmor" && {_fightsArmour}) then {
                             _capabilities pushBack "LArmorAT";
                         };
                     };
@@ -294,6 +374,21 @@ ITW_CLASH_HALTaxonomy_fnc_Apply = {
         missionNamespace setVariable [_seedVar,_seed];
         missionNamespace setVariable [_excludeVar,_exclude];
     } forEach (ITW_CLASH_HALTaxonomyPrimaries + ITW_CLASH_HALTaxonomyCapabilities);
+
+    // v7. NCCargo is seeded for an unarmed hull and never excluded: HAL's own
+    // cargo knowledge of every class we have no opinion on stays untouched, and
+    // only a seed this module made is ever taken back.
+    private _cargo = +(missionNamespace getVariable ["RYD_WS_NCCargo_class",[]]);
+    if ("NCCargo" in _capabilities) then {
+        if !(_class in _cargo) then {_cargo pushBack _class; _seeded pushBack "NCCargo"};
+        ITW_CLASH_HALTaxonomyCargoSeeded set [_class,true];
+    } else {
+        if (_class in ITW_CLASH_HALTaxonomyCargoSeeded) then {
+            _cargo = _cargo - [_class];
+            ITW_CLASH_HALTaxonomyCargoSeeded deleteAt _class;
+        };
+    };
+    missionNamespace setVariable ["RYD_WS_NCCargo_class",_cargo];
 
     [_seeded,_excluded]
 };
@@ -396,6 +491,142 @@ ITW_CLASH_HALTaxonomy_fnc_Sweep = {
     _new
 };
 
+/*
+    v6. A soldier's launcher, read off the soldier.
+
+    Run of 2026-11-01: every AFRF AT, LAT, ATGM and AA class - base, SOF, OSS
+    and OSS arid - was filed plain Inf. The faction mods hand soldiers their
+    launcher in an init-script loadout, so a config read sees a rifleman, and
+    because the class is then seeded into Inf, HAL's own autofill (which reads
+    config too) never looks at it again. The Russian commander had no ATInfG and
+    no AAInfG: it never sent infantry at armour or at aircraft, and threat
+    coverage counted no Russian infantry AT at all. The US classes only escaped
+    because they inherit vanilla AT and AA soldiers whose config lists a Titan.
+
+    The launcher's own magazines only - loaded or carried - so a rifle grenade
+    or an assistant's spare missiles never make a man AT. Same ammo tests the
+    config profile uses.
+*/
+ITW_CLASH_HALTaxonomy_fnc_LoadoutCapabilities = {
+    params ["_unit"];
+    private _capabilities = [];
+    if (isNil "ITW_CLASH_DualHAL_fnc_IsAntiArmourAmmo") exitWith {_capabilities};
+    private _launcher = secondaryWeapon _unit;
+    if (!alive _unit || {_launcher isEqualTo ""}) exitWith {_capabilities};
+    private _compatible = (compatibleMagazines _launcher) apply {toLowerANSI _x};
+    {
+        if !((toLowerANSI _x) in _compatible) then {continue};
+        private _ammo = getText (configFile >> "CfgMagazines" >> _x >> "ammo");
+        if ([_ammo] call ITW_CLASH_DualHAL_fnc_IsAntiArmourAmmo) then {_capabilities pushBackUnique "ATinf"};
+        if ([_ammo] call ITW_CLASH_AirPicture_fnc_IsAntiAirAmmo) then {_capabilities pushBackUnique "AAinf"};
+    } forEach ((magazines _unit) + (secondaryWeaponMagazine _unit));
+    _capabilities
+};
+
+/*
+    v6. Add what the soldiers of an Inf class are seen carrying.
+
+    Only ever adds: a loadout lands some time after the soldier spawns, and a
+    poll that catches him before it would otherwise file the class unarmed for
+    good. So every Inf class short of AT or AA is looked at again each poll, a
+    few live soldiers at a time, and promoted the first time one is carrying.
+*/
+ITW_CLASH_HALTaxonomy_fnc_LoadoutSweep = {
+    private _soldiers = createHashMap;
+    {
+        if (alive _x && {_x isKindOf "CAManBase"}) then {
+            private _class = toLowerANSI (typeOf _x);
+            private _sample = _soldiers getOrDefault [_class,[]];
+            if ((count _sample) < ITW_CLASH_HALTaxonomyLoadoutSamples) then {
+                _sample pushBack _x;
+                _soldiers set [_class,_sample];
+            };
+        };
+    } forEach allUnits;
+
+    private _promoted = 0;
+    {
+        private _class = _x;
+        private _verdict = ITW_CLASH_HALTaxonomyDecided getOrDefault [_class,[]];
+        if (_verdict isEqualTo [] || {(_verdict select 0) isNotEqualTo "Inf"}) then {continue};
+        _verdict params ["_primary","_capabilities","_grade"];
+        if ("ATinf" in _capabilities && {"AAinf" in _capabilities}) then {continue};
+
+        private _carried = [];
+        {
+            {_carried pushBackUnique _x} forEach ([_x] call ITW_CLASH_HALTaxonomy_fnc_LoadoutCapabilities);
+        } forEach _y;
+        private _added = _carried - _capabilities;
+        if (_added isEqualTo []) then {continue};
+
+        private _now = _capabilities + _added;
+        ITW_CLASH_HALTaxonomyDecided set [_class,[_primary,_now,_grade]];
+        _promoted = _promoted + 1;
+
+        if (ITW_CLASH_HALTaxonomyAdvisoryOnly) then {
+            ["would-promote-from-loadout",[_class,_added]] call ITW_CLASH_HALTaxonomy_fnc_Log;
+            continue
+        };
+        ([_class,_primary,_now] call ITW_CLASH_HALTaxonomy_fnc_Apply)
+            params ["_seeded","_excluded"];
+        ["promoted-from-loadout",[_class,_added,_seeded,_excluded]] call
+            ITW_CLASH_HALTaxonomy_fnc_Log;
+    } forEach _soldiers;
+    _promoted
+};
+
+/*
+    v7. Re-decide a vehicle class from what a spawned one carries.
+
+    One live vehicle per class per poll. Any weapon role it shows that the class
+    has not been seen with before is added to that class's sticky record, and
+    the class is classified again with it. Only new information triggers a
+    re-decision, so a vehicle that has shot its missiles changes nothing.
+*/
+ITW_CLASH_HALTaxonomy_fnc_WeaponsSweep = {
+    if (isNil "ITW_CLASH_AirPicture_fnc_WeaponProfile") exitWith {0};
+    private _looked = [];
+    private _changed = 0;
+    {
+        private _veh = _x;
+        if (!alive _veh || {_veh isKindOf "CAManBase"}) then {continue};
+        private _class = toLowerANSI (typeOf _veh);
+        if (_class in _looked) then {continue};
+        _looked pushBack _class;
+        private _verdict = ITW_CLASH_HALTaxonomyDecided getOrDefault [_class,[]];
+        if (_verdict isEqualTo []) then {continue};
+
+        private _live = [_veh] call ITW_CLASH_AirPicture_fnc_WeaponProfile;
+        // Squad seats as the engine has them: cargo plus firing-port turrets.
+        _live set ["manySeats",({
+            (_x select 1) isEqualTo "cargo" || {(_x select 1) isEqualTo "turret" && {_x select 4}}
+        } count (fullCrew [_veh,"",true])) > 2];
+        private _seen = ITW_CLASH_HALTaxonomySeenWeapons getOrDefault [_class,createHashMap];
+        private _new = ["antiArmor","antiAir","antiAirMissile","armed","tankGun","heavyATMissile","cannon","manySeats"] select {
+            (_live getOrDefault [_x,false]) && {!(_seen getOrDefault [_x,false])}
+        };
+        if (_new isEqualTo []) then {continue};
+        {_seen set [_x,true]} forEach _new;
+        ITW_CLASH_HALTaxonomySeenWeapons set [_class,_seen];
+
+        private _again = [_class,_seen] call ITW_CLASH_HALTaxonomy_fnc_Classify;
+        if (_again isEqualTo [] || {_again isEqualTo _verdict}) then {continue};
+        ITW_CLASH_HALTaxonomyDecided set [_class,_again];
+        _changed = _changed + 1;
+        _again params ["_primary","_capabilities","_grade"];
+
+        if (ITW_CLASH_HALTaxonomyAdvisoryOnly) then {
+            ["would-reclassify-from-weapons",[_class,_verdict,_again,_new]] call ITW_CLASH_HALTaxonomy_fnc_Log;
+            continue
+        };
+        ([_class,_primary,_capabilities] call ITW_CLASH_HALTaxonomy_fnc_Apply)
+            params ["_seeded","_excluded"];
+        ["reclassified-from-weapons",[_class,_verdict,_again,_new,_seeded,_excluded]] call
+            ITW_CLASH_HALTaxonomy_fnc_Log;
+    } forEach vehicles;
+    _changed
+};
+
 [] spawn {
     scriptName "ITW_CLASH_HALTaxonomy";
     waitUntil {
@@ -409,7 +640,7 @@ ITW_CLASH_HALTaxonomy_fnc_Sweep = {
 
     ITW_CLASH_HALTaxonomyReady = true;
     diag_log format [
-        "CLASH BOOT | hal-taxonomy-ready | version=%1 advisoryOnly=%2 poll=%3 primaries=%4 capabilities=%5 autofillSuppressedForSeeded=true halUntouched=true pylonOnlyAirExcludedFrom=%6",
+        "CLASH BOOT | hal-taxonomy-ready | version=%1 advisoryOnly=%2 poll=%3 primaries=%4 capabilities=%5 autofillSuppressedForSeeded=true halUntouched=true pylonOnlyAirExcludedFrom=%6 infantryFromLoadout=true vehiclesFromWeapons=true unarmedAsCargo=true aaMissileNotAntiArmour=true",
         ITW_CLASH_HALTaxonomyVersion,
         ITW_CLASH_HALTaxonomyAdvisoryOnly,
         ITW_CLASH_HALTaxonomyPoll,
@@ -425,6 +656,8 @@ ITW_CLASH_HALTaxonomy_fnc_Sweep = {
                 ["swept",[_new,count ITW_CLASH_HALTaxonomyDecided]] call
                     ITW_CLASH_HALTaxonomy_fnc_Log;
             };
+            call ITW_CLASH_HALTaxonomy_fnc_LoadoutSweep;
+            call ITW_CLASH_HALTaxonomy_fnc_WeaponsSweep;
         };
         sleep ITW_CLASH_HALTaxonomyPoll;
     };

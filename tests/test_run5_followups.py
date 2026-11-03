@@ -143,7 +143,7 @@ def test_the_rooikat_still_reaches_the_at_armour_pool():
     assert "{_antiArmor}" in body
     # And the promotion still requires the primary to be LArmor, so a soft
     # hull with a launcher cannot slip into the armour response.
-    assert 'if (_primary isEqualTo "LArmor" && {_antiArmor}) then {' in body
+    assert 'if (_primary isEqualTo "LArmor" && {_fightsArmour}) then {' in body
 
 
 def test_heavy_armour_still_requires_a_tank():
@@ -177,7 +177,7 @@ def test_harmor_requires_the_ability_to_kill_armour():
     body = code_only(function_body(read(MISSION / "ITW_CLASH_HALTaxonomy.sqf"),
                                    "ITW_CLASH_HALTaxonomy_fnc_Classify"))
     harmor = body[body.index('{"HArmor"}') - 320:body.index('{"HArmor"}')]
-    assert "_antiArmor" in harmor
+    assert "_fightsArmour" in harmor
     assert 'isKindOf "Tank"' in harmor
     assert "_grade >= 2" in harmor
 
@@ -213,7 +213,7 @@ def test_an_mbt_is_still_heavy_armour():
                                    "ITW_CLASH_HALTaxonomy_fnc_Classify"))
     # Capability is read from the weapon profile, not a class list.
     assert "ITW_CLASH_AirPicture_fnc_ClassProfile" in body
-    assert '_antiArmor = _profile get "antiArmor"' in body
+    assert 'private _antiArmor = ["antiArmor"] call _has;' in body
     assert not re.search(r'"[boi]_[a-z0-9_]+_f"', body, re.I), "hard-coded classname"
 
 

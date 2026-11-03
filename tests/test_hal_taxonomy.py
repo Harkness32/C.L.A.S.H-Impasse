@@ -173,7 +173,7 @@ def test_larmorat_is_a_promotion_for_light_armour_only():
     and double its dispatch weight against armour.
     """
     body = code_only(function_body(taxonomy(), "ITW_CLASH_HALTaxonomy_fnc_Classify"))
-    assert 'if (_primary isEqualTo "LArmor" && {_antiArmor}) then {' in body
+    assert 'if (_primary isEqualTo "LArmor" && {_fightsArmour}) then {' in body
     # The grade-only form double-counted tank destroyers.
     assert 'if (_grade >= 1 && {_antiArmor}) then {_capabilities pushBack "LArmorAT"}' not in body
 
@@ -183,7 +183,7 @@ def test_a_soft_vehicle_with_a_launcher_is_not_promoted():
     # That pool is what HAL dispatches at armour; a Prowler AT in it is the
     # "AT truck drives at a tank" behaviour we removed once already.
     body = code_only(function_body(taxonomy(), "ITW_CLASH_HALTaxonomy_fnc_Classify"))
-    promotion = body.index('_primary isEqualTo "LArmor" && {_antiArmor}')
+    promotion = body.index('_primary isEqualTo "LArmor" && {_fightsArmour}')
     primary = body.index('default {"Cars"}')
     assert primary < promotion, "the primary must be settled before promoting"
 
@@ -239,7 +239,11 @@ def test_guided_versus_unguided_at_is_not_faked_here():
     source = taxonomy()
     assert "Guided versus unguided" in source
     body = code_only(function_body(source, "ITW_CLASH_HALTaxonomy_fnc_Classify"))
-    assert "antiAirMissile" not in body
+    # v7 reads antiAirMissile for vehicles (AA carriers leave the AT pools);
+    # the infantry decision still does not.
+    start = body.index("if (_isMan) then {")
+    man = body[start:body.index("} else {", start)]
+    assert "antiAirMissile" not in man
     assert "AmmoIsGuided" not in body
 
 
@@ -349,4 +353,150 @@ def test_only_an_air_verdict_is_checked_and_it_is_logged():
     gated = advisory[:advisory.index("fnc_Apply")]
     assert '"would-arm-pylon-air"' in gated
     assert "ArmPylonAir" not in gated
-    assert "ITW_CLASH_HALTaxonomyVersion = 5;" in taxonomy()
+    assert "ITW_CLASH_HALTaxonomyVersion = 7;" in taxonomy()
+
+
+# --- v6: infantry AT and AA from the soldier's own launcher ----------------
+#
+# Run of 2026-11-01: every AFRF AT, LAT, ATGM and AA class was filed plain Inf.
+# The faction mods give soldiers their launcher by init-script loadout, so a
+# config read sees riflemen, and the Russian commander had no ATInfG or AAInfG.
+
+def test_a_soldier_is_read_for_the_launcher_he_carries():
+    body = code_only(function_body(taxonomy(), "ITW_CLASH_HALTaxonomy_fnc_LoadoutCapabilities"))
+    assert "secondaryWeapon _unit" in body
+    assert "compatibleMagazines _launcher" in body
+    assert "(magazines _unit) + (secondaryWeaponMagazine _unit)" in body
+    # The same ammo tests as the config profile, no class lists.
+    assert "ITW_CLASH_DualHAL_fnc_IsAntiArmourAmmo" in body
+    assert "ITW_CLASH_AirPicture_fnc_IsAntiAirAmmo" in body
+    assert not re.search(r'"hark_|"[boi]_[a-z0-9_]+_f"', body, re.I)
+
+
+def test_only_the_launchers_own_magazines_count():
+    body = code_only(function_body(taxonomy(), "ITW_CLASH_HALTaxonomy_fnc_LoadoutCapabilities"))
+    assert "if !((toLowerANSI _x) in _compatible) then {continue};" in body
+    assert 'if (!alive _unit || {_launcher isEqualTo ""}) exitWith {_capabilities};' in body
+
+
+def test_loadout_promotion_only_adds_and_only_to_infantry():
+    body = code_only(function_body(taxonomy(), "ITW_CLASH_HALTaxonomy_fnc_LoadoutSweep"))
+    assert '(_verdict select 0) isNotEqualTo "Inf"' in body
+    assert "private _added = _carried - _capabilities;" in body
+    assert "private _now = _capabilities + _added;" in body
+    assert "ITW_CLASH_HALTaxonomyLoadoutSamples" in body
+
+
+def test_loadout_promotion_is_logged_and_respects_advisory_mode():
+    body = code_only(function_body(taxonomy(), "ITW_CLASH_HALTaxonomy_fnc_LoadoutSweep"))
+    advisory = body[body.index("ITW_CLASH_HALTaxonomyAdvisoryOnly"):]
+    gated = advisory[:advisory.index("fnc_Apply")]
+    assert '"would-promote-from-loadout"' in gated
+    assert "continue" in gated
+    assert '"promoted-from-loadout"' in body
+    assert "_seeded,_excluded" in body
+
+
+def test_the_loadout_sweep_runs_every_poll():
+    source = taxonomy()
+    loop = source[source.rindex("while {isNil \"ITW_GameOver\""):]
+    assert "call ITW_CLASH_HALTaxonomy_fnc_LoadoutSweep;" in loop
+    assert "infantryFromLoadout=true" in source
+
+
+# --- v7: the engine pass of 2026-11-02 ---------------------------------------
+
+def test_vehicles_are_reclassified_from_what_a_spawned_one_carries():
+    body = code_only(function_body(taxonomy(), "ITW_CLASH_HALTaxonomy_fnc_WeaponsSweep"))
+    assert "ITW_CLASH_AirPicture_fnc_WeaponProfile" in body
+    assert "ITW_CLASH_HALTaxonomySeenWeapons set [_class,_seen];" in body
+    assert "[_class,_seen] call ITW_CLASH_HALTaxonomy_fnc_Classify" in body
+    # Only new information re-decides, so spent missiles change nothing.
+    assert "if (_new isEqualTo []) then {continue};" in body
+    assert '"reclassified-from-weapons"' in body
+    advisory = body[body.index("ITW_CLASH_HALTaxonomyAdvisoryOnly"):]
+    assert '"would-reclassify-from-weapons"' in advisory[:advisory.index("fnc_Apply")]
+    loop = taxonomy()[taxonomy().rindex('while {isNil "ITW_GameOver"'):]
+    assert "call ITW_CLASH_HALTaxonomy_fnc_WeaponsSweep;" in loop
+
+
+def test_seen_weapons_count_alongside_the_config():
+    body = code_only(function_body(taxonomy(), "ITW_CLASH_HALTaxonomy_fnc_Classify"))
+    assert 'params ["_class",["_seen",createHashMap]];' in body
+    assert '(_profile getOrDefault [_key,false]) || {_seen getOrDefault [_key,false]}' in body
+
+
+def test_an_unarmed_hull_is_cargo_not_a_combat_vehicle():
+    body = code_only(function_body(taxonomy(), "ITW_CLASH_HALTaxonomy_fnc_Classify"))
+    unarmed = body[body.index("if (!_armed) exitWith {"):]
+    assert '_primary = "Cars";' in unarmed[:300]
+    assert '_capabilities pushBack "NCCargo";' in unarmed[:300]
+    # HAL's own dispatch takes NCCargoG out of the cars it sends.
+    orders = (ROOT / "NR6 Hal" / "addons" / "nr6_hal" / "HAL" / "HQOrders.sqf").read_text(
+        encoding="utf-8", errors="ignore")
+    assert '(_HQ getVariable ["RydHQ_NCCargoG",[]])' in orders
+
+
+def test_cargo_seeds_are_ours_to_withdraw_and_never_excluded():
+    body = code_only(function_body(taxonomy(), "ITW_CLASH_HALTaxonomy_fnc_Apply"))
+    assert '"RYD_WS_NCCargo_class"' in body
+    assert "ITW_CLASH_HALTaxonomyCargoSeeded" in body
+    assert "RHQs_NCCargo" not in body
+
+
+def test_air_defence_missiles_keep_a_vehicle_out_of_the_at_pools():
+    body = code_only(function_body(taxonomy(), "ITW_CLASH_HALTaxonomy_fnc_Classify"))
+    assert "private _fightsArmour = (_tankGun || {_dedicatedATGM}) && {!_antiAirMissile};" in body
+    assert "&& {_fightsArmour}\n                            ): {\"HArmor\"};" in body
+    assert 'if (_primary isEqualTo "LArmor" && {_fightsArmour}) then {' in body
+
+
+def test_hunting_armour_is_a_role_not_a_capability():
+    """Hark, 2026-11-02: a Bradley that meets a tank defends itself but never
+    goes looking for one. Only a tank gun or a dedicated heavy-ATGM carrier
+    hunts; a squad aboard (cargo or firing-port seats) or a cannon rules the
+    carrier out."""
+    body = code_only(function_body(taxonomy(), "ITW_CLASH_HALTaxonomy_fnc_Classify"))
+    harmor = body[:body.index(': {"HArmor"};')]
+    harmor = harmor[harmor.rindex("case ("):]
+    assert "{_tankGun}" in harmor
+    assert "private _dedicatedATGM = _heavyATMissile && {!_cannon} && {!_carriesSquad};" in body
+    assert 'private _carriesSquad = _seats > 2 || {["manySeats"] call _has};' in body
+    assert 'getNumber (_x >> "isPersonTurret") > 0' in body
+    assert '(getText (_x >> "proxyType")) isEqualTo "CPCargo"' in body
+    sweep = code_only(function_body(taxonomy(), "ITW_CLASH_HALTaxonomy_fnc_WeaponsSweep"))
+    assert '"tankGun","heavyATMissile","cannon","manySeats"' in sweep
+    assert 'fullCrew [_veh,"",true]' in sweep
+
+
+def test_the_armour_roles_are_read_off_the_round():
+    source = text("ITW_CLASH_AirPicture.sqf")
+    assert "ITW_CLASH_AirPictureVersion = 6;" in source
+    body = code_only(function_body(source, "ITW_CLASH_AirPicture_fnc_AmmoArmourRole"))
+    for name in ["ITW_CLASH_AirPictureTankGunSpeed", "ITW_CLASH_AirPictureHeavyMissilePenetration",
+                 "ITW_CLASH_AirPictureCannonHit", '_simulation isEqualTo "shotmissile"', '"submunitionAmmo"']:
+        assert name in body, name
+    for name in ["ITW_CLASH_AirPicture_fnc_WeaponProfile", "ITW_CLASH_AirPicture_fnc_ClassProfile"]:
+        profile = code_only(function_body(source, name))
+        assert "ITW_CLASH_AirPicture_fnc_AmmoArmourRole" in profile, name
+        assert '["tankGun",false],["heavyATMissile",false],["cannon",false]' in profile, name
+
+
+def test_a_lobbed_grenade_is_not_anti_armour():
+    source = text("ITW_CLASH_DualHALCheckbook.sqf")
+    assert "ITW_CLASH_DualHALCheckbookVersion = 11;" in source
+    assert 'ITW_CLASH_DualHALGrenadeSpeed = missionNamespace getVariable ["ITW_CLASH_DualHALGrenadeSpeed",250];' in source
+    body = code_only(function_body(source, "ITW_CLASH_DualHAL_fnc_IsAntiArmourAmmo"))
+    gate = body.index('["shotshell","shotsubmunitions"]')
+    assert "typicalSpeed" in body[gate:gate + 200]
+    assert body.index("exitWith {false};") < body.index("aiAmmoUsageFlags")
+
+
+def test_the_advanced_msta_never_spawns():
+    source = text("VehicleArrays.sqf")
+    assert '"ITW_CLASH_SpawnExcludedClasses",["HARK_AFRF_V_rts_2s19adv_r"]' in source
+    block = source[source.index("ITW_CLASH_SpawnExcludedClasses ="):]
+    for row in ['"Tank"', '"Apc"', '"Car"', '"Arty"', '"ClassesAttack"', '"ClassesDual"', '"ClassesTransport"']:
+        assert row in block[:1500], row
+    # After the transport splits rebuild the rows, before anything exports them.
+    assert source.index("ITW_CLASH_SpawnExcludedClasses =") > source.index("va_eCarClassesAttack = va_eCarClassesAttack call _fnClashNoCargoTrucks;")

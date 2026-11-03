@@ -221,7 +221,7 @@ def test_class_profile_reads_the_loaded_pylons_not_the_first_preset():
 
 def test_version_and_boot_line():
     source = air_picture()
-    assert "ITW_CLASH_AirPictureVersion = 5;" in source
+    assert "ITW_CLASH_AirPictureVersion = 6;" in source
     boot = source[source.index("air-picture-ready"):]
     for flag in [
         "lossClosuresPerSide=true",

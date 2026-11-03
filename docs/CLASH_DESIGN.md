@@ -413,6 +413,54 @@ files one as unarmed lift (`RHQ_NCAir`, `RHQ_NCCargo`) whenever it sees the
 class before the seed lands, and HAL never sends it. Such a class is excluded
 from both (`RHQs_NCAir`, `RHQs_NCCargo`), never seeded.
 
+v6 (2026-11-02) reads infantry AT and AA off the soldier, not the config. In
+the run of 2026-11-01 every AFRF AT, LAT, ATGM and AA class was filed plain
+`Inf`: the faction mods hand out launchers by init-script loadout, so config
+shows riflemen, and seeding the class into `Inf` stops HAL's autofill from
+looking again. The Russian commander had no `ATInfG` or `AAInfG`. Each poll now
+looks at a few live soldiers of every `Inf` class still short of AT or AA and
+adds `ATinf` / `AAinf` from the magazines of the launcher they carry. It only
+ever adds, because a poll can catch a soldier before his loadout lands.
+
+v7 (2026-11-02) came out of an engine pass over all 402 faction vehicle
+classes, each spawned and compared with its config:
+
+- **Vehicles from their weapons.** 22 ground classes carry weapons only on the
+  spawned vehicle (every BMP-1 and BMP-2, both BMD-4M, the 2S25 Sprut, the ATGM
+  and Javelin Strykers). Each poll reads one live vehicle per class; any weapon
+  role not seen before goes into a sticky per-class record and the class is
+  classified again with it.
+- **Hunting armour is a role, not a capability** (Hark: "Being able to kill a
+  tank shouldn't mean AT ... a bradley that encounters a tank can defend itself
+  but as a defacto, it won't go looking for a tank"). `HArmor` needs a real tank
+  gun: an anti-armour shell at 700 m/s or more (AirPicture v6
+  `fnc_AmmoArmourRole`). `LArmorAT` goes to a light hull with a tank gun, or to a
+  dedicated carrier of a heavy anti-tank missile: penetrator calibre 50 or more
+  (TOW 60, Kornet 67, Javelin 65; Malyutka 27 is not), no cannon (a round that
+  hits for over 40) and no squad aboard - cargo seats plus `CPCargo` firing-port
+  turrets, at most 2, also read off the spawned vehicle. Hunters in the engine
+  pass: every T-72, T-80, T-90 and Abrams, the 2S25 Sprut and the M1134. Every
+  BMP, BMD, Bradley, Kurganets, BTR-80A, Kornet BTR ("need someone externally to
+  mount the kornet"), Javelin Stryker, Dragoon and ACV-30 is `LArmor`: it fights
+  a tank it meets but is never sent after one.
+- **Unarmed hulls are cargo.** An unarmed ground vehicle is `Cars` plus a
+  `NCCargo` seed when it has seats, HAL's own shape for a transport, which it
+  takes out of the cars it dispatches. The M1284 AMPV (Medical) had been light
+  armour; HAL's autofill would have made it `HArmor`. Only seeds this module made
+  are ever withdrawn.
+- **Air-defence missiles keep a vehicle out of the anti-armour pools** (Hark: "we
+  should still remove them from AT pools"): the M-SHORAD loses `LArmorAT` and the
+  CUAS variant drops from `HArmor` to `LArmor`.
+- **A lobbed grenade is not anti-armour** (Hark: "GL's shouldn't be sent against
+  tanks"). `ITW_CLASH_DualHAL_fnc_IsAntiArmourAmmo` (Checkbook v11) rejects a
+  shell or submunition slower than `ITW_CLASH_DualHALGrenadeSpeed` (250 m/s):
+  Mk19 and AGS-30 grenades fly at 185, the BMP-1's PG-15V at 350. Mk19 tripods
+  lose `StaticAT` and Mk19 MRAPs leave the anti-armour pool. The test is shared,
+  so the ETB and the echelon rule stop counting them as tank answers too.
+
+`VehicleArrays` also drops `ITW_CLASH_SpawnExcludedClasses` (default the 2S19
+Msta-S (Advanced), which has no artillery scanner) from every spawn row.
+
 `LArmorAT` is a **promotion for light armour**, not a label for tank destroyers:
 HAL's Armor pool is `[airCAS, HArmorG, LArmorATG, ATInfG]`, so a tank is already
 in it via `HArmor` and adding it to `LArmorAT` too would double its weight.
@@ -635,7 +683,7 @@ its own, usually because a parent loads and reports it.
 | `HALReconLatch` | 1 | 193 | `hal-recon-latch-ready` | RydHQ_ReconDone, latched. |
 | `HALWaypointGuardFix` | 1 | 160 | `hal-waypoint-guard-ready` | HAL drops a capture waypoint when _wp0 is not defined. |
 | `HALDispatcherSoftArmorFix` | 1 | 244 | `hal-soft-armor-fix-ready` | Trucks drive up to tanks because only armour ever checks for armour. |
-| `HALTaxonomy` | 4 | 423 | `hal-taxonomy-ready` | One owner for "what does HAL think this vehicle is". |
+| `HALTaxonomy` | 7 | 627 | `hal-taxonomy-ready` | One owner for "what does HAL think this vehicle is". |
 | `ArtilleryScoot` | 1 | 252 | `artillery-scoot-ready` | Shoot and scoot. |
 | `CounterBattery` | 1 | 281 | `counter-battery-ready` | Counter-battery: working out where the shelling came from. |
 | `ArtilleryCertification` | 1 | 158 | `–` | _no in-source header_ |

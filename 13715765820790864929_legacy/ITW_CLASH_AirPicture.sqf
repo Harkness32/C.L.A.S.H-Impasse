@@ -8,7 +8,7 @@ if (isNil "ITW_CLASH_DualHAL_fnc_IsAntiArmourAmmo") exitWith {
 };
 
 ITW_CLASH_AirPictureStarted = true;
-ITW_CLASH_AirPictureVersion = 5;
+ITW_CLASH_AirPictureVersion = 6;
 ITW_CLASH_AirPictureReady = false;
 
 /*
@@ -207,6 +207,40 @@ ITW_CLASH_AirPicture_fnc_AmmoIsOrdnance = {
     (getNumber (_config >> "explosive")) > 0 && {(getNumber (_config >> "indirectHit")) > 5}
 };
 
+/*
+    v6. Which kind of anti-armour a round is, for deciding who hunts tanks.
+
+    Hark, 2026-11-02: "Being able to kill a tank shouldn't mean AT." A Bradley
+    that meets a tank fights it, but only a tank gun or a dedicated carrier of a
+    heavy anti-tank missile goes looking for one. Thresholds from the engine:
+    tank rounds fly at 915-1700 m/s, the BMP-1's 73 mm at 350; missile
+    penetrator calibre is TOW 60, Kornet 67, Javelin 65, Konkurs 50, Bastion 43,
+    Malyutka 27; a heavy machine gun hits for about 30, a 25 mm round for 50.
+*/
+ITW_CLASH_AirPictureTankGunSpeed = missionNamespace getVariable ["ITW_CLASH_AirPictureTankGunSpeed",700];
+ITW_CLASH_AirPictureHeavyMissilePenetration = missionNamespace getVariable ["ITW_CLASH_AirPictureHeavyMissilePenetration",50];
+ITW_CLASH_AirPictureCannonHit = missionNamespace getVariable ["ITW_CLASH_AirPictureCannonHit",40];
+ITW_CLASH_AirPicture_fnc_AmmoArmourRole = {
+    params ["_ammo"];
+    private _role = createHashMapFromArray [["tankGun",false],["heavyATMissile",false],["cannon",false]];
+    if (_ammo isEqualTo "") exitWith {_role};
+    private _config = configFile >> "CfgAmmo" >> _ammo;
+    private _simulation = toLowerANSI getText (_config >> "simulation");
+    if (_simulation in ["shotbullet","shotshell"] && {getNumber (_config >> "hit") > ITW_CLASH_AirPictureCannonHit}) then {
+        _role set ["cannon",true];
+    };
+    if !([_ammo] call ITW_CLASH_DualHAL_fnc_IsAntiArmourAmmo) exitWith {_role};
+    if (_simulation isEqualTo "shotshell" && {getNumber (_config >> "typicalSpeed") >= ITW_CLASH_AirPictureTankGunSpeed}) then {
+        _role set ["tankGun",true];
+    };
+    if (_simulation isEqualTo "shotmissile") then {
+        private _penetration = (getNumber (_config >> "caliber")) max
+            (getNumber (configFile >> "CfgAmmo" >> getText (_config >> "submunitionAmmo") >> "caliber"));
+        if (_penetration >= ITW_CLASH_AirPictureHeavyMissilePenetration) then {_role set ["heavyATMissile",true]};
+    };
+    _role
+};
+
 // Every magazine the vehicle really carries, turrets and pylons, as
 // [magazine, turret path, rounds]. Same shape the echelon rule reads.
 ITW_CLASH_AirPicture_fnc_Magazines = {
@@ -226,7 +260,8 @@ ITW_CLASH_AirPicture_fnc_WeaponProfile = {
     private _profile = createHashMapFromArray [
         ["antiArmor",false],["antiAir",false],["antiAirGun",false],
         ["antiAirMissile",false],["airToAirMissiles",0],["ordnance",false],
-        ["armed",false],["radar",false]
+        ["armed",false],["radar",false],
+        ["tankGun",false],["heavyATMissile",false],["cannon",false]
     ];
     if (isNull _veh) exitWith {_profile};
 
@@ -240,6 +275,8 @@ ITW_CLASH_AirPicture_fnc_WeaponProfile = {
         if ([_ammo] call ITW_CLASH_DualHAL_fnc_IsAntiArmourAmmo) then {
             _profile set ["antiArmor",true];
         };
+        private _role = [_ammo] call ITW_CLASH_AirPicture_fnc_AmmoArmourRole;
+        {if (_role get _x) then {_profile set [_x,true]}} forEach ["tankGun","heavyATMissile","cannon"];
         if ([_ammo] call ITW_CLASH_AirPicture_fnc_AmmoIsOrdnance) then {
             _profile set ["ordnance",true];
         };
@@ -309,7 +346,8 @@ ITW_CLASH_AirPicture_fnc_ClassProfile = {
     private _profile = createHashMapFromArray [
         ["antiArmor",false],["antiAir",false],["antiAirGun",false],
         ["antiAirMissile",false],["airToAirMissiles",0],["ordnance",false],
-        ["armed",false],["radar",false]
+        ["armed",false],["radar",false],
+        ["tankGun",false],["heavyATMissile",false],["cannon",false]
     ];
     {
         private _ammo = getText (configFile >> "CfgMagazines" >> _x >> "ammo");
@@ -318,6 +356,8 @@ ITW_CLASH_AirPicture_fnc_ClassProfile = {
         if ([_ammo] call ITW_CLASH_DualHAL_fnc_IsAntiArmourAmmo) then {
             _profile set ["antiArmor",true];
         };
+        private _role = [_ammo] call ITW_CLASH_AirPicture_fnc_AmmoArmourRole;
+        {if (_role get _x) then {_profile set [_x,true]}} forEach ["tankGun","heavyATMissile","cannon"];
         if ([_ammo] call ITW_CLASH_AirPicture_fnc_AmmoIsOrdnance) then {
             _profile set ["ordnance",true];
         };
