@@ -979,6 +979,30 @@ groups also carry `ITW_CLASH_ExcludeHAL` and `ITW_CLASH_VehicleCrewGroup`, which
 the lifecycle reservation and FormationAdmission already honour, and
 AttackRestore skips support groups.
 
+### LAFS bomb passes (strike v8, 2026-11-03)
+
+Hark: "next, we wire up LAFS to cas and strike calls." A live BOMB pass, a
+COLOSSUS or JTAC one, is flown by `ITW_CLASH_LAFSBridge.sqf` when `@LAFS` and
+`@LAFS_Fixes_Private` are loaded: the jet's own loadout (bombs, else rockets,
+else guns) flies a LAFS run at the contacts the call was made on, nearest the aim
+point by where they were reported, after the same danger-close test the pass
+makes (precision margin, or the JTAC's), or at the aim point when none is left.
+LAFS_Fixes steers each bomb at the live vehicle it is given, so a contact goes
+as the vehicle only when someone saw it within `ITW_CLASH_LAFSContactMaxAge`
+(60 s), and otherwise as its reported position (Hark, 2026-11-03), the way
+C.L.A.S.H.'s own pass never dropped on a target its jet had not acquired. Around
+that aim, LAFS spreads the stick over enemies within 100 m our side knows about
+(knowsAbout above 1), armour first about 70% of the time. Fired anything: delivered, spent. Fired
+nothing with the jet alive: a break-off, refunded. A jet with nothing LAFS fires,
+or LAFS not loaded, flies the C.L.A.S.H. pass above. GUIDED and CARPET passes and
+console test passes are always C.L.A.S.H.'s.
+
+Altis engine runs, 2026-11-03: a MiG-29 at a parked M1A2 it had a contact on,
+destroyed; an A-10 at a parked T-90M on the aim point alone, destroyed in 3 of 3
+runs; a MiG-29 on the aim point alone, one M1A2 immobilised and one missed; a
+pass with one of its own 60 m from the aim broke off danger close and dropped
+nothing.
+
 ## 10. Telemetry
 
 Every line goes through `ITW_CLASH_DualHAL_fnc_Log`, which adds its own

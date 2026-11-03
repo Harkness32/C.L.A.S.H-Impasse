@@ -10,6 +10,12 @@
 	not-alive exit, as when RYD_Wait reports it. Planes, player-led groups and a mission without the C.L.A.S.H.
 	modules take HAL's original path, line for line.
 
+	2026-11-03 (Hark: "wire up LAFS to cas"): with LAFS and its fixes loaded,
+	a plane sortie, or a helicopter with unguided rockets and no guided
+	anti-tank missile, flies LAFS attack runs through the mission's
+	ITW_CLASH_LAFSBridge.sqf instead, under the same contract. Without the
+	bridge, or for anything it declines, the paths above are unchanged.
+
 	Run of 2026-10-15: stub-wing Ghost Hawks held 15 to 200 m from their
 	target by HAL's radius-0 point, with DAGR-M that the AI fires only from
 	300 m, flew tight circles for minutes and never set up a run.
@@ -121,7 +127,25 @@ _clashHeli = (
 	&& {(count _flight) > 0}
 	&& {({not (_x isKindOf "Helicopter")} count _flight) == 0}
 );
+// C.L.A.S.H.: a plane, or a helicopter with unguided rockets and no guided
+// anti-tank missile, flies LAFS attack runs when the mission's LAFS bridge
+// takes the sortie (ITW_CLASH_LAFSBridge.sqf). Same contract as the
+// helicopter orbit: HAL keeps the target, the limits and the return.
+_clashLAFS = (
+	!isNil "ITW_CLASH_LAFS_fnc_WantsSortie"
+	&& {[_unitG,_Trg,_flight] call ITW_CLASH_LAFS_fnc_WantsSortie}
+);
 
+if (_clashLAFS) then
+	{
+	diag_log format ["CLASHHALADD | goattair-lafs | group=%1 flight=%2",_unitG,_flight apply {typeOf _x}];
+	_clashResult = [_unitG,_HQ,_Trg,[_posX,_posY],_flight] call ITW_CLASH_LAFS_fnc_HALSortie;
+	_alive = _clashResult select 0;
+	_timer = 0;
+	_wp = [];
+	}
+else
+	{
 if (_clashHeli) then
 	{
 	diag_log format ["CLASHHALADD | goattair-heli | group=%1 flight=%2",_unitG,_flight apply {typeOf _x}];
@@ -305,6 +329,7 @@ else
 	_cause = [_unitG,6,true,0,120,[],false] call RYD_Wait;
 	_timer = _cause select 0;
 	_alive = _cause select 1;
+	};
 	};
 
 _unitG setVariable ["CurrCASLazeOff",true];

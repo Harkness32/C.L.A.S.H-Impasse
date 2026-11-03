@@ -81,7 +81,7 @@ def test_the_copy_keeps_every_line_of_hals_in_order():
         at = found + 1
 
 
-def test_the_copy_adds_only_the_helicopter_branch():
+def test_the_copy_adds_only_the_helicopter_and_lafs_branches():
     theirs = set(lines(strip_comments(original())))
     added = [line for line in lines(strip_comments(copy())) if line not in theirs]
     assert added == [
@@ -96,6 +96,19 @@ def test_the_copy_adds_only_the_helicopter_branch():
         "&& {(count _flight) > 0}",
         '&& {({not (_x isKindOf "Helicopter")} count _flight) == 0}',
         ");",
+        # 2026-11-03: the LAFS bridge takes a sortie before either path.
+        "_clashLAFS = (",
+        '!isNil "ITW_CLASH_LAFS_fnc_WantsSortie"',
+        "&& {[_unitG,_Trg,_flight] call ITW_CLASH_LAFS_fnc_WantsSortie}",
+        ");",
+        "if (_clashLAFS) then",
+        'diag_log format ["CLASHHALADD | goattair-lafs | group=%1 flight=%2",_unitG,_flight apply {typeOf _x}];',
+        "_clashResult = [_unitG,_HQ,_Trg,[_posX,_posY],_flight] call ITW_CLASH_LAFS_fnc_HALSortie;",
+        "_alive = _clashResult select 0;",
+        "_timer = 0;",
+        "_wp = [];",
+        "}",
+        "else",
         "if (_clashHeli) then",
         'diag_log format ["CLASHHALADD | goattair-heli | group=%1 flight=%2",_unitG,_flight apply {typeOf _x}];',
         "_clashResult = [_unitG,_HQ,_Trg,[_posX,_posY],_flight] call ITW_CLASH_HeliAttack_fnc_Fly;",

@@ -139,7 +139,7 @@ STRIKE = code_text(raw("ITW_CLASH_SupportsStrike.sqf"))
 
 
 def test_a_jtac_call_has_one_150_m_margin_at_every_check():
-    assert "ITW_CLASH_SupportsStrikeVersion = 7;" in raw("ITW_CLASH_SupportsStrike.sqf")
+    assert "ITW_CLASH_SupportsStrikeVersion = 8;" in raw("ITW_CLASH_SupportsStrike.sqf")
     assert 'ITW_CLASH_SupportsDangerMarginJTAC",150]' in CORE
     margin = function_body(CORE, "ITW_CLASH_Supports_fnc_DangerMargin")
     # Ahead of the flavor and player margins: any flavor, any friendly.

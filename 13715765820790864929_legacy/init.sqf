@@ -271,6 +271,13 @@ if (isServer) then {
             } else {
                 diag_log "CLASH BOOT | WARNING | heli-attack-missing-or-prereq-failed | helicopter sorties fly HAL's own search-and-destroy";
             };
+            // LAFS flies HAL's CAS runs and the commanders' bomb passes when it
+            // and its fixes patch are loaded; otherwise both keep their own.
+            if (fileExists "ITW_CLASH_LAFSBridge.sqf") then {
+                call compile preprocessFileLineNumbers "ITW_CLASH_LAFSBridge.sqf";
+            } else {
+                diag_log "CLASH BOOT | WARNING | lafs-bridge-missing | HAL CAS and bomb passes keep their own paths";
+            };
             // Shoot and scoot, and counter-battery acquisition. Each is the
             // other's counterplay: a fix is taken on where a gun was, and a gun
             // that displaces leaves that fix stale.

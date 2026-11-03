@@ -8,7 +8,7 @@ if (isNil "ITW_CLASH_Supports_fnc_SpawnAircraft") exitWith {
 };
 
 ITW_CLASH_SupportsStrikeStarted = true;
-ITW_CLASH_SupportsStrikeVersion = 7;
+ITW_CLASH_SupportsStrikeVersion = 8;
 ITW_CLASH_SupportsStrikeReady = false;
 
 /*
@@ -1060,10 +1060,22 @@ ITW_CLASH_SupportsStrike_fnc_Run = {
     [_group,_aim,_heading] call ITW_CLASH_SupportsStrike_fnc_LineUp;
     _support set ["heading",_heading];
 
-    private _result = if (_flavor isEqualTo "GUIDED") then {
-        [_support,_veh,_group,_heading] call ITW_CLASH_SupportsStrike_fnc_GuidedPass
-    } else {
-        [_support,_veh,_group,_heading] call ITW_CLASH_SupportsStrike_fnc_UnguidedPass
+    // v8: a bomb pass is a LAFS run when the bridge can fly it with the jet's
+    // own loadout (ITW_CLASH_LAFSBridge.sqf); [] means it cannot.
+    private _result = [];
+    if (
+        _flavor isEqualTo "BOMB"
+        && {!(_support getOrDefault ["test",false])}
+        && {!isNil "ITW_CLASH_LAFS_fnc_StrikePass"}
+    ) then {
+        _result = [_support,_veh,_group] call ITW_CLASH_LAFS_fnc_StrikePass;
+    };
+    if (_result isEqualTo []) then {
+        _result = if (_flavor isEqualTo "GUIDED") then {
+            [_support,_veh,_group,_heading] call ITW_CLASH_SupportsStrike_fnc_GuidedPass
+        } else {
+            [_support,_veh,_group,_heading] call ITW_CLASH_SupportsStrike_fnc_UnguidedPass
+        };
     };
     if (!isNull _veh) then {_veh removeEventHandler ["IncomingMissile",_missileHandler]};
     private _brokeOff = (_result param [0,""]) isEqualTo "BREAKOFF" && {alive _veh};

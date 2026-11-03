@@ -521,6 +521,28 @@ Through `ITW_CLASH_DualHAL_fnc_Log`, so each line carries `dual-hal-` first.
 12. v5: looks. `heli-attack-look` seconds near 10, heights back near 30 m
    after an empty one, and fewer, shorter sorties when nothing is seen.
 
+## 8a. LAFS runs (2026-11-03)
+
+Hark: "next, we wire up LAFS to cas and strike calls." With `@LAFS` and the
+private `@LAFS_Fixes_Private` loaded on the host, GoAttAir first asks the
+mission's `ITW_CLASH_LAFSBridge.sqf` (`ITW_CLASH_LAFS_fnc_WantsSortie`). It takes
+a plane sortie, or a helicopter carrying unguided rockets and no guided anti-tank
+missile, against a ground target, and flies up to `ITW_CLASH_LAFSPasses` (3)
+LAFS attack runs picked from the loadout: a plane's bombs, then rockets, then
+guns; a helicopter's rockets. HAL's own target goes first, then what the crew or
+HAL's known-enemy list has within 1500 m of the order, vehicles first, never one
+inside our own people's danger-close line. The contract is the helicopter
+orbit's: HAL keeps the target, the limits (MIA, Break, a withdrawal, Busy,
+damage over 0.5, fuel under 0.3) and the return and landing. Anything the bridge
+declines (gunships with Hellfires or Shturms, air targets, player groups, LAFS
+not loaded) flies the paths above unchanged.
+
+Altis engine runs, 2026-11-03, the bridge itself: an Su-25 anti-armour sortie
+flew 2 rocket runs at a parked Stryker and destroyed it on the second; 2 sorties
+of 40 rockets at a Stryker moving at 30 km/h did nothing; a UH-1Y fired its 14
+rockets in one run at a parked BTR-80A, missed, and went home empty. LAFS rocket
+runs are not the bombs: see the supports model for those.
+
 ## 9. Deployment
 
 The GoAttAir swap is in the addon, not the mission: refresh the `-mod` folder
