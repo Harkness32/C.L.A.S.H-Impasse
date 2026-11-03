@@ -79,26 +79,40 @@ AT/AA proximity risk-resignation) and actual helper functions
 should match. Two things are simplified, not faithfully reproduced:
 
 - **Pacing.** `RYD_Dispatcher` tracks a per-group `HAC_Attacked` history array
-  to adjust how many responders "are enough" over time. This addon uses a
-  flat limit of 2 responders per pattern per threat group per pass instead.
-  Fine for a first pass; revisit if it under- or over-commits in a hosted
-  test.
+  to adjust how many responders "are enough" over time. This addon keeps a
+  simpler memory on each enemy group, `CLASHHALADD_Responders` (see "The
+  front and per-target memory" below), capped at `CLASHHALADD_MaxPerTarget`.
 - **CAS pool.** HAL's internal `_airCAS` is built by merging several force
   lists inside `RYD_Dispatcher` (`RCAS` + `BAirG` + a filtered `AirG`). This
   addon approximates it as `RydHQ_RCAS + RydHQ_BAirG` only — close, not
   byte-identical.
-- **No cross-cycle "already handled" tracking.** HAL's own tally loop
-  deduplicates against a `Checked<group>` marker per `HQOrders.sqf` cycle.
-  This addon re-evaluates the full `RydHQ_En*` list every 20s pass; the
-  busy/`Unable`/`AttackAv` checks in `fnc_respond.sqf` prevent double-committing
-  a friendly unit, but there's no equivalent of HAL's per-enemy pacing memory.
-  Acceptable for now; a per-enemy-group "already responding" flag would be the
-  natural follow-up if this proves too chatty in logs.
+
+## The front and per-target memory (2026-11-02)
+
+The first hosted game (2026-11-02, 20:09-21:51) showed what the two missing
+safeguards cost. Hark: "some bravo 1-1 bravo 3-3 still remain places they
+shouldnt." The responder sent 204 orders from 52 groups; every order whose
+waypoint the log showed (9) lay 3-5.8 km from the front's centre, several
+toward the US rear base; the same groups went out again and again (O Bravo
+3-3 twelve times, O Alpha 4-3 eleven); 20 of the 23 Russian groups it sent
+were later dead or empty.
+
+- **The front.** A threat whose leader stands outside the commander's
+  `RydHQ_Front` is not answered, exactly as `RYD_Dispatcher` skips it
+  (`HAC_fnc.sqf:1485`). Without it, every enemy AA team and supply truck on the
+  map was a target, and HAL then recalled squads whose target lay outside the
+  front, so they were sent again next pass. The first skip of each threat is
+  logged as `skip-outside-front`.
+- **Per-target memory.** Each enemy group carries `CLASHHALADD_Responders`,
+  the groups sent at it and when. An entry lasts until that group has no one
+  alive or `CLASHHALADD_ResponderMemory` (300 s) passes, and no more than
+  `CLASHHALADD_MaxPerTarget` (2) answer one threat at a time, across patterns.
+- The dispatch line now names the target and where it was:
+  `CLASHHALADD | dispatch | kind=.. pattern=.. unit=.. target=.. at=.. responders=..`.
 
 ## Not yet done (addon)
 
-- No hosted-session validation.
-- No test coverage under `tests/`.
+- No hosted-session validation of the restricted responder.
 - `RydxHQ_MARatio`-based "enough" tuning (used by `RYD_Dispatcher` itself) was
   not ported — see pacing note above.
 

@@ -10,8 +10,8 @@
 	copy any nr6_hal file.
 
 	Params:
-		0: ARRAY   _threatGroups - enemy groups of this category (already
-		           deduplicated by the caller against CLASHHALADD_Handled)
+		0: ARRAY   _threatGroups - enemy groups of this category, as HAL's
+		           scanner lists them every pass
 		1: STRING  _kind         - label, used only for diag_log
 		2: OBJECT  _HQ           - the HAL HQ group object
 		3: ARRAY   _pool         - [[_forceArray,_rangeWeight,_pattern], ...]
@@ -20,9 +20,22 @@
 		6: NUMBER  _AArisk       - AA risk-resignation base (air-pattern candidates)
 
 	Returns: NUMBER of groups actually committed this call.
+
+	The two safeguards RYD_Dispatcher has (Hark, 2026-11-02, after a game in
+	which this sent 204 orders, every logged one outside the front, and the same
+	groups again every pass):
+	  - the front: a threat outside the commander's RydHQ_Front is not
+	    answered, the same test HAL makes (HAC_fnc.sqf:1485);
+	  - per-target memory: each enemy group remembers who was sent at it, so at
+	    most CLASHHALADD_MaxPerTarget groups answer it until a responder dies
+	    or CLASHHALADD_ResponderMemory seconds pass.
 */
 
 params ["_threatGroups", "_kind", "_HQ", "_pool", "_ATRR1", "_ATRR2", "_AArisk"];
+
+private _front = _HQ getVariable ["RydHQ_Front", locationNull];
+private _maxPerTarget = missionNamespace getVariable ["CLASHHALADD_MaxPerTarget", 2];
+private _memory = missionNamespace getVariable ["CLASHHALADD_ResponderMemory", 300];
 
 private _reck      = _HQ getVariable ["RydHQ_Recklessness", 0.5];
 private _attackAv  = _HQ getVariable ["RydHQ_AttackAv", []];
@@ -38,10 +51,26 @@ private _perPatternLimit = 2; // simplified pacing - see docs/CLASH_HAL_ADDITION
 {
 	private _enemyGrp = _x;
 
-	if (alive (leader _enemyGrp) && {!isNull (leader _enemyGrp)}) then
+	private _trg  = vehicle (leader _enemyGrp);
+	private _tPos = getPosATL _trg;
+	private _inFront = isNull _front || {_tPos in _front};
+
+	// Who is still answering this threat: alive and inside the memory window.
+	private _responders = (_enemyGrp getVariable ["CLASHHALADD_Responders", []]) select {
+		_x params ["_grp", "_sentAt"];
+		!isNull _grp && {({alive _x} count (units _grp)) > 0} && {(time - _sentAt) < _memory}
+	};
+	_enemyGrp setVariable ["CLASHHALADD_Responders", _responders];
+	private _room = _maxPerTarget - (count _responders);
+
+	if (alive (leader _enemyGrp) && {!_inFront} && {!(_enemyGrp getVariable ["CLASHHALADD_FrontSkipLogged", false])}) then
 	{
-		private _trg  = vehicle (leader _enemyGrp);
-		private _tPos = getPosATL _trg;
+		_enemyGrp setVariable ["CLASHHALADD_FrontSkipLogged", true];
+		diag_log format ["CLASHHALADD | skip-outside-front | kind=%1 target=%2 at=%3", _kind, _enemyGrp, _tPos];
+	};
+
+	if (alive (leader _enemyGrp) && {!isNull (leader _enemyGrp)} && {_inFront} && {_room > 0}) then
+	{
 
 		private _topo    = [_trg, 5] call RYD_TerraCognita;
 		private _sCity   = 100 * (_topo select 0);
@@ -54,7 +83,7 @@ private _perPatternLimit = 2; // simplified pacing - see docs/CLASH_HAL_ADDITION
 			private _force   = _x select 0;
 			private _range   = _x select 1;
 			private _pattern = _x select 2;
-			private _limit   = _perPatternLimit;
+			private _limit   = _perPatternLimit min _room;
 
 			private _sortedForce = [_force, _tPos, 10000 * _range] call RYD_DistOrd;
 			private _avF = _sortedForce;
@@ -145,7 +174,10 @@ private _perPatternLimit = 2; // simplified pacing - see docs/CLASH_HAL_ADDITION
 					_chosen setVariable [("Busy" + str _chosen), true];
 					_HQ setVariable ["RydHQ_AttackAv", (_HQ getVariable ["RydHQ_AttackAv", []]) - [_chosen]];
 					[[_chosen, _trg, _HQ], ([_pattern] call RYD_GoLaunch)] call RYD_Spawn;
-					diag_log format ["CLASHHALADD | dispatch | kind=%1 pattern=%2 unit=%3", _kind, _pattern, _chosen];
+					_responders pushBack [_chosen, time];
+					_enemyGrp setVariable ["CLASHHALADD_Responders", _responders];
+					_room = _room - 1;
+					diag_log format ["CLASHHALADD | dispatch | kind=%1 pattern=%2 unit=%3 target=%4 at=%5 responders=%6", _kind, _pattern, _chosen, _enemyGrp, _tPos, count _responders];
 					_limit = _limit - 1;
 					_committed = _committed + 1;
 				};

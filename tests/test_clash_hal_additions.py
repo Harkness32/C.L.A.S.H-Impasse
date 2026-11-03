@@ -74,3 +74,39 @@ def test_wheeled_ground_attack_assets_are_valid_aa_ground_responders():
     static_aa_line = next(line for line in watch.splitlines() if '["StaticAA"' in line)
     assert '[_cars,1,"INF"]' in aa_line
     assert '[_cars,1,"INF"]' in static_aa_line
+
+
+# --- the responder keeps HAL's own two safeguards (Hark, 2026-11-02) --------
+
+RESPOND = ADDON / "functions" / "fnc_respond.sqf"
+
+
+def respond() -> str:
+    return RESPOND.read_text(encoding="utf-8")
+
+
+def test_a_threat_outside_the_front_is_not_answered():
+    source = respond()
+    assert '_HQ getVariable ["RydHQ_Front", locationNull]' in source
+    assert "private _inFront = isNull _front || {_tPos in _front};" in source
+    gate = source[source.index("{_inFront} && {_room > 0}) then"):]
+    assert "RYD_Spawn" in gate, "dispatch must sit behind the front gate"
+    assert '"CLASHHALADD | skip-outside-front | kind=%1 target=%2 at=%3"' in source
+
+
+def test_each_enemy_group_remembers_who_was_sent_at_it():
+    source = respond()
+    assert 'missionNamespace getVariable ["CLASHHALADD_MaxPerTarget", 2]' in source
+    assert 'missionNamespace getVariable ["CLASHHALADD_ResponderMemory", 300]' in source
+    prune = source[source.index('(_enemyGrp getVariable ["CLASHHALADD_Responders", []]) select {'):]
+    prune = prune[:prune.index("};")]
+    assert "({alive _x} count (units _grp)) > 0" in prune
+    assert "(time - _sentAt) < _memory" in prune
+    assert "private _limit   = _perPatternLimit min _room;" in source
+    commit = source[source.index("[[_chosen, _trg, _HQ], ([_pattern] call RYD_GoLaunch)] call RYD_Spawn;"):]
+    assert "_responders pushBack [_chosen, time];" in commit[:300]
+    assert "_room = _room - 1;" in commit[:400]
+
+
+def test_the_dispatch_line_names_the_target_and_where_it_is():
+    assert '"CLASHHALADD | dispatch | kind=%1 pattern=%2 unit=%3 target=%4 at=%5 responders=%6"' in respond()
