@@ -2322,6 +2322,10 @@ ITW_AtkSpawnVeh = {
         };
         _crewGrp allowFleeing 0;
         _crewGrp deleteGroupWhenEmpty true;
+        // C.L.A.S.H. (Hark, 2026-11-02): the AI cap is infantry. Vehicles spawn past
+        // it, so counted crews filled it and locked infantry out: Russia went from
+        // 62 infantry to about 10 while crews reached 58, on a cap of 50.
+        _crewGrp setVariable ["ITW_CLASH_CapExempt",true];
         ITW_AtkNewVehSpawned = true;
         YIELD_CPU;
     };

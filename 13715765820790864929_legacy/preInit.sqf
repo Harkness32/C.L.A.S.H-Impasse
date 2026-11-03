@@ -43,18 +43,21 @@ isNil {call compile preprocessFileLineNumbers "ITW_Airfield.sqf";              }
 isNil {call compile preprocessFileLineNumbers "ITW_Ally.sqf";                  };
 isNil {call compile preprocessFileLineNumbers "ITW_Attack.sqf";                };
 
-// Service crews are real battlefield entities, but they are not combat
-// manpower. Impasse's native spawner compares an all-units side count against
-// ITW_AtkAiCount, so increase only the cap by the number of explicitly exempt
-// service crewmen. The native cap calculation itself remains authoritative.
+// Vehicle crews are real battlefield entities, but the cap is infantry manpower.
+// Impasse's native spawner compares an all-units side count against ITW_AtkAiCount,
+// so increase only the cap by the number of explicitly exempt crewmen: every crew
+// ITW_AtkSpawnVeh creates, support UAVs and service crews. Passengers keep their
+// own groups and still count. The native cap calculation itself remains
+// authoritative.
 private _capAccountingFixed = false;
 if (isServer && {!isNil "ITW_AtkAiCount"}) then {
-    ITW_CLASH_CapAccountingVersion = 1;
+    ITW_CLASH_CapAccountingVersion = 2;
     ITW_CLASH_CapAccountingReady = false;
     ITW_CLASH_Cap_fnc_GroupIsExempt = {
         params ["_group"];
         if (isNull _group) exitWith {false};
         if (_group getVariable ["ITW_CLASH_CapExempt",false]) exitWith {true};
+        if (_group getVariable ["ITW_CLASH_VehicleCrewGroup",false]) exitWith {true};
         if (_group getVariable ["ITW_CLASH_CASEVAC",false]) exitWith {true};
         if (_group getVariable ["ITW_CLASH_GroundMEDEVAC",false]) exitWith {true};
         private _leader = leader _group;

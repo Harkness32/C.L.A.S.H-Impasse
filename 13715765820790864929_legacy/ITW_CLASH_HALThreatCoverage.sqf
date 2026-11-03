@@ -3,7 +3,7 @@
 if (!isServer) exitWith {false};
 if (missionNamespace getVariable ["ITW_CLASH_HALThreatCoverageStarted",false]) exitWith {true};
 ITW_CLASH_HALThreatCoverageStarted = true;
-ITW_CLASH_HALThreatCoverageVersion = 7;
+ITW_CLASH_HALThreatCoverageVersion = 8;
 ITW_CLASH_HALThreatCoverageReady = false;
 
 /*
@@ -59,6 +59,14 @@ ITW_CLASH_ThreatCoverageFailureMemory = missionNamespace getVariable [
 ];
 ITW_CLASH_ThreatCoverageCommitmentTimeout = missionNamespace getVariable [
     "ITW_CLASH_ThreatCoverageCommitmentTimeout",900
+];
+// v8: a commander saving for CAS may step down to ground anti-armor only while
+// CAS is more than Wait seconds off, and only once per Interval seconds.
+ITW_CLASH_ThreatCoverageStepDownWait = missionNamespace getVariable [
+    "ITW_CLASH_ThreatCoverageStepDownWait",120
+];
+ITW_CLASH_ThreatCoverageStepDownInterval = missionNamespace getVariable [
+    "ITW_CLASH_ThreatCoverageStepDownInterval",480
 ];
 // An asset still driving to its demand counts as committed to it, or the air
 // lane - which has no funding wait - buys a second SPAA at the next pacing
@@ -806,6 +814,45 @@ ITW_CLASH_HALThreatCoverage_fnc_ChooseProvider = {
     ["GROUND_ANTI_ARMOR","corridor-contested"]
 };
 
+/*
+    v8 (Hark, 2026-11-02). Short of CAS, a commander used to answer nothing: 66 of
+    the AFRF's 88 denials in the first JTF vs AFRF run were CAS, some with over 30
+    banked. It now steps down to ground anti-armor, on a limit. Purchases are paced
+    at 90 s and ground costs 4-6, so an unlimited step-down spends faster than the
+    2.4 a minute comes in and CAS is never funded again. Modelled over 75 minutes
+    of constant armor pressure: no limit bought 1 CAS, one ground buy per 8 minutes
+    bought 4 CAS and 9 ground, and no step-down at all bought 5 CAS.
+
+    The limit also covers a contested corridor's coin toss for ground, which spends
+    the same savings. A hot or air-denied corridor is left alone: CAS is not on the
+    table there, so there is nothing to save for.
+*/
+ITW_CLASH_HALThreatCoverage_fnc_StepDown = {
+    params ["_hq","_demand","_capability","_choiceReason"];
+    private _keep = [_capability,_choiceReason];
+    private _contestedGround = _capability isEqualTo "GROUND_ANTI_ARMOR"
+        && {_choiceReason isEqualTo "corridor-contested"};
+    if (_capability isNotEqualTo "ANTI_ARMOR_CAS" && {!_contestedGround}) exitWith {_keep};
+
+    private _side = side _hq;
+    private _cas = ([_side,"ANTI_ARMOR_CAS"] call ITW_CLASH_Generation_fnc_ETBCandidates) param [0,[]];
+    if (_cas isEqualTo []) exitWith {_keep};
+    [_side] call ITW_CLASH_ETB_fnc_Accrue;
+    private _short = (_cas#2) - ([_side] call ITW_CLASH_ETB_fnc_Cash);
+    if (_short <= 0) exitWith {_keep};
+
+    private _wait = 60 * _short / ((call ITW_CLASH_ETB_fnc_IncomeRate) max 0.01);
+    private _groundOpen = ("GROUND_ANTI_ARMOR" in (["ANTI_ARMOR"] call ITW_CLASH_Generation_fnc_ETBProvidersFor))
+        && {!([_demand,"GROUND_ANTI_ARMOR"] call ITW_CLASH_HALThreatCoverage_fnc_ProviderFailed)};
+    private _rested = time >= (
+        (_hq getVariable ["ITW_CLASH_StepDownAt",-1e10]) + ITW_CLASH_ThreatCoverageStepDownInterval
+    );
+    if (_groundOpen && {_rested} && {_wait > ITW_CLASH_ThreatCoverageStepDownWait}) exitWith {
+        ["GROUND_ANTI_ARMOR","step-down"]
+    };
+    ["ANTI_ARMOR_CAS","saving-for-cas"]
+};
+
 // ------------------------------------------------------------------ the buy
 
 /*
@@ -839,6 +886,10 @@ ITW_CLASH_HALThreatCoverage_fnc_Cover = {
         "_capability","_choiceReason"
     ];
     if (_capability isEqualTo "") exitWith {["NO_CANDIDATE",_choiceReason]};
+    ([_hq,_demand,_capability,_choiceReason] call
+        ITW_CLASH_HALThreatCoverage_fnc_StepDown) params ["_stepCapability","_stepReason"];
+    _capability = _stepCapability;
+    _choiceReason = _stepReason;
 
     private _threatKey = [_threat] call ITW_CLASH_HALThreatCoverage_fnc_ThreatKey;
     diag_log format [
@@ -858,6 +909,7 @@ ITW_CLASH_HALThreatCoverage_fnc_Cover = {
     ]] call ITW_CLASH_HALThreatCoverage_fnc_Log;
 
     if (_status isNotEqualTo "APPROVED") exitWith {[_reply get "reason",_capability]};
+    if (_choiceReason isEqualTo "step-down") then {_hq setVariable ["ITW_CLASH_StepDownAt",time]};
 
     // Queue rotation: this need's age resets after a purchase, so a permanent
     // anti-armor shortfall cannot starve counter-air.

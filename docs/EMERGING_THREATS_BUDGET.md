@@ -51,13 +51,43 @@ tiers, so those land on rules that exist.
 - Logistics and transport keep using Impasse's cheap transport rows, which
   worked in the test run (70 approved to 2 denied).
 
+## Stepping down from CAS
+
+Hark, 2026-11-02: income doubled to `2.4` a minute at the test settings, and a
+commander short of CAS may buy ground anti-armor instead of answering nothing.
+That choice is ThreatCoverage's; the ETB still only holds the money.
+
+When the corridor picks CAS, or a contested corridor's coin toss picks ground, and
+CAS cannot be afforded now:
+
+- CAS more than 2 minutes away and no step-down in the last 8 minutes: buy ground,
+  logged as `step-down`.
+- Otherwise the pick stays CAS, logged as `saving-for-cas`, and the denial keeps
+  the money.
+
+A hot or air-denied corridor is unchanged: CAS is not an option there, so there is
+nothing to save for.
+
+The limit is what keeps CAS funded. Purchases are paced at 90 s and ground costs
+4-6, which outspends the income. Modelled over 75 minutes of constant armor
+pressure at `2.4` a minute, with CAS at 38 and ground at 6:
+
+| Rule | CAS | Ground |
+| --- | --- | --- |
+| No step-down | 5 | 0 |
+| Step down whenever short | 1 | 30 |
+| Only if CAS is over 2 minutes away | 1 | 30 |
+| Plus one ground buy per 5 minutes | 3 | 14 |
+| Plus one ground buy per 8 minutes (shipped) | 4 | 9 |
+| Plus one ground buy per 10 minutes | 4 | 8 |
+
 ## Settings
 
 | Setting | Default |
 | --- | --- |
 | `ITW_CLASH_ETBEnabled` | `true` |
 | `ITW_CLASH_ETBDryRun` | `false` |
-| `ITW_CLASH_ETBIncomeScale` | `1` |
+| `ITW_CLASH_ETBIncomeScale` | `2` |
 | `ITW_CLASH_ETBStartingReserve` | `40` |
 | `ITW_CLASH_ETBCapacity` | `80` |
 | `ITW_CLASH_ETBRowLimitScale` | `1` |
@@ -71,6 +101,8 @@ tiers, so those land on rules that exist.
 | `ITW_CLASH_AirPictureIgnoreFront` | `true` |
 | `ITW_CLASH_ThreatCoverageGroundPersistence` | `90` s |
 | `ITW_CLASH_ThreatCoverageFailureMemory` | `600` s |
+| `ITW_CLASH_ThreatCoverageStepDownWait` | `120` s |
+| `ITW_CLASH_ThreatCoverageStepDownInterval` | `480` s |
 | `ITW_CLASH_ThreatCoverageSPAAMaxPerSide` | `1` |
 | `ITW_CLASH_RearBaseCRAMEnabled` | `true` |
 | `ITW_CLASH_RearBaseCRAMRespawn` | `300` s |

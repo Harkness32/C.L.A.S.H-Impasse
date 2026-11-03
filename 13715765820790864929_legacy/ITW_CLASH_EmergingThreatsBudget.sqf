@@ -4,7 +4,7 @@ if (!isServer) exitWith {false};
 if (missionNamespace getVariable ["ITW_CLASH_ETBStarted",false]) exitWith {true};
 
 ITW_CLASH_ETBStarted = true;
-ITW_CLASH_ETBVersion = 1;
+ITW_CLASH_ETBVersion = 2;
 ITW_CLASH_ETBReady = false;
 
 /*
@@ -63,7 +63,8 @@ ITW_CLASH_ETBEnabled = missionNamespace getVariable ["ITW_CLASH_ETBEnabled",true
 // spawning: each authorization logs what it would have bought. Phase 3 of the
 // build order runs in this mode until an RPT says the numbers are right.
 ITW_CLASH_ETBDryRun = missionNamespace getVariable ["ITW_CLASH_ETBDryRun",false];
-ITW_CLASH_ETBIncomeScale = missionNamespace getVariable ["ITW_CLASH_ETBIncomeScale",1];
+// v2 (Hark, 2026-11-02): doubled. At 1.2 a minute one CAS was 32 minutes of saving.
+ITW_CLASH_ETBIncomeScale = missionNamespace getVariable ["ITW_CLASH_ETBIncomeScale",2];
 ITW_CLASH_ETBStartingReserve = missionNamespace getVariable ["ITW_CLASH_ETBStartingReserve",40];
 ITW_CLASH_ETBCapacity = missionNamespace getVariable ["ITW_CLASH_ETBCapacity",80];
 ITW_CLASH_ETBRowLimitScale = missionNamespace getVariable ["ITW_CLASH_ETBRowLimitScale",1];

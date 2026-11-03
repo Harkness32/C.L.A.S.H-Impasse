@@ -88,7 +88,7 @@ def test_the_decided_defaults():
     source = etb()
     assert 'ITW_CLASH_ETBStartingReserve",40' in source
     assert 'ITW_CLASH_ETBCapacity",80' in source
-    assert 'ITW_CLASH_ETBIncomeScale",1' in source
+    assert 'ITW_CLASH_ETBIncomeScale",2' in source
     assert 'ITW_CLASH_ETBRowLimitScale",1' in source
     assert 'ITW_CLASH_ETBGroundInterval",90' in source
     assert 'ITW_CLASH_ETBSafetyLimit",6' in source
