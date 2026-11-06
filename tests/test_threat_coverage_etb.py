@@ -324,12 +324,18 @@ def test_spaa_is_handed_to_hal_like_every_other_purchase():
     assert 'case "SPAA":' not in body
 
 
-def test_players_are_cued_only_once_the_counter_air_has_been_spotted():
+def test_a_spotted_counter_air_is_logged_and_never_announced():
+    """Hark, 2026-11-03, holding the 2026-10-26 ruling: no on-screen
+    warnings of supports for either side. The hint is gone; the log stays."""
     source = coverage()
-    body = function_body(source, "ITW_CLASH_HALThreatCoverage_fnc_WarnOpposingPlayers")
+    body = function_body(source, "ITW_CLASH_HALThreatCoverage_fnc_LogSpotted")
     assert "ITW_CLASH_AirPicture_fnc_IsKnown" in body
-    assert "enemy fighters inbound" in body
-    assert 'ITW_CLASH_ThreatCoverageAirWarning",true' in source
+    assert '["air-spotted",[' in body
+    for needle in ["enemy fighters inbound", "hint", "systemChat", "remoteExec"]:
+        assert needle not in body, needle
+    assert "ITW_CLASH_ThreatCoverageAirWarning" not in source
+    assert "WarnOpposingPlayers" not in source
+    assert "ITW_CLASH_HALThreatCoverageVersion = 9;" in source
 
 
 def test_the_air_reaction_reoffers_and_publishes_but_recalls_nothing():

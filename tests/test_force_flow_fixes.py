@@ -60,7 +60,7 @@ def test_the_ai_cap_no_longer_holds_a_drop_or_a_wave():
 
 def test_a_commander_short_of_cas_steps_down_on_a_limit_that_keeps_cas_funded():
     coverage = text("ITW_CLASH_HALThreatCoverage.sqf")
-    assert "ITW_CLASH_HALThreatCoverageVersion = 8;" in coverage
+    assert "ITW_CLASH_HALThreatCoverageVersion = 9;" in coverage
     assert '"ITW_CLASH_ThreatCoverageStepDownWait",120' in coverage
     assert '"ITW_CLASH_ThreatCoverageStepDownInterval",480' in coverage
     step = body(coverage, "ITW_CLASH_HALThreatCoverage_fnc_StepDown")

@@ -3,7 +3,7 @@
 if (!isServer) exitWith {false};
 if (missionNamespace getVariable ["ITW_CLASH_HALThreatCoverageStarted",false]) exitWith {true};
 ITW_CLASH_HALThreatCoverageStarted = true;
-ITW_CLASH_HALThreatCoverageVersion = 8;
+ITW_CLASH_HALThreatCoverageVersion = 9;
 ITW_CLASH_HALThreatCoverageReady = false;
 
 /*
@@ -82,11 +82,6 @@ ITW_CLASH_ThreatCoverageInfantryWeight = missionNamespace getVariable [
 ];
 ITW_CLASH_ThreatCoverageAAInfantryUmbrella = missionNamespace getVariable [
     "ITW_CLASH_ThreatCoverageAAInfantryUmbrella",3000
-];
-// The cue players hear when the other side has spotted the counter-air it
-// bought. Player high command stays disabled: HAL alone employs ETB assets.
-ITW_CLASH_ThreatCoverageAirWarning = missionNamespace getVariable [
-    "ITW_CLASH_ThreatCoverageAirWarning",true
 ];
 // v7: how many SPAA the ETB keeps alive per side. HAL employs them as its own
 // armour (there is no back-line reservation any more), so this is a spending
@@ -938,25 +933,26 @@ ITW_CLASH_HALThreatCoverage_fnc_Cover = {
     };
 
     if (_need isEqualTo "COUNTER_AIR") then {
-        [_hq,_asset] call ITW_CLASH_HALThreatCoverage_fnc_WarnOpposingPlayers;
+        [_hq,_asset] call ITW_CLASH_HALThreatCoverage_fnc_LogSpotted;
     };
     ["PROVIDED",_capability]
 };
 
 /*
-    The player cue. When a side buys counter-air and the other side has spotted
-    it, that side's players hear a short warning: the air war stays readable, a
-    player jet gets roughly the same 1-3 minutes an AI one does, and nobody is
-    told about an aircraft they have not seen.
+    When the other side first spots the counter-air a side bought, for the log.
+    v9 (Hark, 2026-11-03): no on-screen hint any more. v1-v8 told that side's
+    players "enemy fighters inbound", which the 2026-10-26 ruling against
+    on-screen support warnings ruled out ("the shell landing is the tell");
+    this was added a month before it and never taken out.
 */
-ITW_CLASH_HALThreatCoverage_fnc_WarnOpposingPlayers = {
+ITW_CLASH_HALThreatCoverage_fnc_LogSpotted = {
     params ["_hq","_asset"];
-    if (!ITW_CLASH_ThreatCoverageAirWarning || {isNull _asset}) exitWith {false};
+    if (isNull _asset) exitWith {false};
     if (!(_asset isKindOf "Air") || {isNil "ITW_CLASH_AirPicture_fnc_Observers"}) exitWith {false};
     private _buyer = side _hq;
     [_buyer,_asset] spawn {
         params ["_buyer","_asset"];
-        scriptName "ITW_CLASH_ThreatCoverageAirWarning";
+        scriptName "ITW_CLASH_ThreatCoverageAirSpotted";
         private _deadline = time + 600;
         private _targets = [];
         {
@@ -985,13 +981,9 @@ ITW_CLASH_HALThreatCoverage_fnc_WarnOpposingPlayers = {
         };
         if (isNull _asset || {!alive _asset} || {time >= _deadline}) exitWith {};
 
-        private _players = allPlayers select {alive _x && {(side (group _x)) in _targets}};
-        if (_players isEqualTo []) exitWith {};
-        {
-            ["enemy fighters inbound"] remoteExec ["hint",_x];
-        } forEach _players;
-        ["air-warning",[
-            toUpperANSI str _buyer,typeOf _asset,count _players
+        ["air-spotted",[
+            toUpperANSI str _buyer,typeOf _asset,
+            count (allPlayers select {alive _x && {(side (group _x)) in _targets}})
         ]] call ITW_CLASH_HALThreatCoverage_fnc_Log;
     };
     true
