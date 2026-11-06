@@ -74,7 +74,8 @@ def test_the_run_is_picked_from_what_is_loaded():
     plane = mission[mission.index('if (_veh isKindOf "Plane") then {'):]
     assert plane.index('"PlaneBomb"') < plane.index('"PlaneRockets"') < plane.index('"PlaneGun"')
     # A helicopter's gunner keeps C.L.A.S.H.'s sortie for guided missiles.
-    assert '_veh isKindOf "Helicopter" && {_has get "rockets"} && {!(_has get "guidedAT")}' in mission
+    heli = mission[mission.index('_veh isKindOf "Helicopter"'):]
+    assert '{_has get "rockets"}' in heli and '{!(_has get "guidedAT")}' in heli
     loadout = function_body(BRIDGE, "ITW_CLASH_LAFS_fnc_Loadout")
     assert "(_veh ammo _weapon) <= 0" in loadout
     for needle in ['"BombCore"', '"RocketPods"', '"CannonCore"', '"missiles_DAR"', '"weapon_LGBLauncherBase"']:
@@ -147,3 +148,46 @@ def test_only_a_fresh_contact_is_handed_over_as_the_vehicle():
     assert "(_x#0) distance2D _aim" in strike
     assert "getPosATL _x" not in strike
     assert "[_object,_reported] select (isNull _object)" in strike
+
+
+def test_every_seat_is_read_and_inert_stores_are_not_weapons():
+    """The pook Su-24, Su-30M and MiG-31 hang pylons on the navigator's seat,
+    which `weapons` alone does not show for a plane's other seats. The
+    LAFS_Fixes plane runs read every seat and fire from the owning one, so the
+    bridge reads every seat too, and a store that does no damage is skipped."""
+    loadout = function_body(BRIDGE, "ITW_CLASH_LAFS_fnc_Loadout")
+    assert "[[-1]] + allTurrets [_veh,false]" in loadout
+    assert "{_weapons append (_veh weaponsTurret _x)} forEach _seats;" in loadout
+    assert "compatibleMagazines _weapon" in loadout
+    assert '"pylonWeapon"' in loadout
+    assert '"indirectHit"' in loadout and ">= 5" in loadout
+
+
+def test_a_class_lafs_cannot_fire_goes_back_to_the_clash_path():
+    """Any class that comes back from a LAFS run alive, its target alive and
+    nothing fired joins the list and flies the C.L.A.S.H. or HAL path. The
+    list starts empty: the Su-24 that once needed it fires from its own seat."""
+    assert '"ITW_CLASH_LAFSNoFire",createHashMap]' in BRIDGE
+    assert "pook_su24" not in code_only(BRIDGE.split("ITW_CLASH_LAFS_fnc_Log")[0])
+    mission = function_body(BRIDGE, "ITW_CLASH_LAFS_fnc_Mission")
+    assert "ITW_CLASH_LAFSNoFire getOrDefault [typeOf _veh,[]]" in mission
+    for name in ["PlaneBomb", "PlaneRockets", "PlaneGun", "HeliRockets"]:
+        assert f'!("{name}" in _noFire)' in mission, name
+    learn = function_body(BRIDGE, "ITW_CLASH_LAFS_fnc_LearnNoFire")
+    assert '_why isNotEqualTo "done" || {_shots > 0} || {isNull _veh} || {!alive _veh}' in learn
+    assert "isNull _target || {!alive _target}" in learn
+    fly = function_body(BRIDGE, "ITW_CLASH_LAFS_fnc_Fly")
+    assert "[_veh,_mission,_why,_shots,_target] call ITW_CLASH_LAFS_fnc_LearnNoFire;" in fly
+    # Nothing LAFS can fly hands the strike back to the C.L.A.S.H. pass.
+    strike = function_body(BRIDGE, "ITW_CLASH_LAFS_fnc_StrikePass")
+    assert strike.index('if (_mission isEqualTo "") exitWith {') < strike.index("call ITW_CLASH_LAFS_fnc_Fly")
+
+
+def test_the_garage_frame_handler_cannot_run_on_or_fail_every_frame():
+    """2026-11-02 RPT: 143,270 errors over two hours from a pylon with no
+    UIposition and a frame handler nobody removed when the garage closed."""
+    garage = (MISSION / "ITW_Garage.sqf").read_bytes().decode("utf-8").replace("\r", "")
+    assert "if (count _offset < 2) then {_offset = [0,0]};" in garage
+    close = garage.index('waitUntil {isNull _display || {isNil "ITW_PylonVeh" || {isNull ITW_PylonVeh}}};')
+    removed = garage.index('["DCON_Garage_FrameEvent", "onEachFrame"] call BIS_fnc_removeStackedEventHandler;', close)
+    assert removed < garage.index("ctrlDelete (_x select 0);", close)

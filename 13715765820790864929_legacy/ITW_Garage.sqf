@@ -248,6 +248,9 @@ ITW_GaragePylons = {
             }];
 
             _offset = getArray (configfile >> "CfgVehicles" >> typeOf _veh >> "Components" >> "TransportPylonsComponent" >> "pylons" >> _x >> "UIposition");
+            // C.L.A.S.H. 2026-11-05: some mod aircraft (the AH-6M MELB) give a
+            // pylon no UIposition; the empty offset threw an error every frame.
+            if (count _offset < 2) then {_offset = [0,0]};
             // some vehicles have the offset as a string (ex ["0.06 + 0.02",0.4] )
             {
                 if (typeName _x == typeName "") then {
@@ -388,6 +391,9 @@ ITW_GaragePylons = {
         }] call BIS_fnc_addStackedEventHandler;
 
         waitUntil {isNull _display || {isNil "ITW_PylonVeh" || {isNull ITW_PylonVeh}}};
+        // C.L.A.S.H. 2026-11-05: it ran on for two hours after the garage
+        // closed (2026-11-02 RPT, 143,270 errors) until the garage reopened.
+        ["DCON_Garage_FrameEvent", "onEachFrame"] call BIS_fnc_removeStackedEventHandler;
         {
             ctrlDelete (_x select 0);
         } forEach _ctrls;

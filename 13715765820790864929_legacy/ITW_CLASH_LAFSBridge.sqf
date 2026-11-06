@@ -52,6 +52,8 @@ ITW_CLASH_LAFSSearchRadius = missionNamespace getVariable ["ITW_CLASH_LAFSSearch
 // A strike's contact goes to LAFS as the vehicle, which it then tracks, only
 // when someone of ours saw it this recently; otherwise as its reported position.
 ITW_CLASH_LAFSContactMaxAge = missionNamespace getVariable ["ITW_CLASH_LAFSContactMaxAge",60];
+// Classes LAFS flew but could not fire (fnc_LearnNoFire): class -> missions.
+ITW_CLASH_LAFSNoFire = missionNamespace getVariable ["ITW_CLASH_LAFSNoFire",createHashMap];
 // HAL's own sortie limits (GoAttAir, HeliAttack).
 ITW_CLASH_LAFSMaxDamage = missionNamespace getVariable ["ITW_CLASH_LAFSMaxDamage",0.5];
 ITW_CLASH_LAFSMinFuel = missionNamespace getVariable ["ITW_CLASH_LAFSMinFuel",0.3];
@@ -84,21 +86,26 @@ ITW_CLASH_LAFS_fnc_Ready = {
 ITW_CLASH_LAFS_fnc_Loadout = {
     params ["_veh"];
     private _has = createHashMapFromArray [["bombs",false],["rockets",false],["guns",false],["guidedAT",false]];
-    // A helicopter's rocket pods are the pilot's turret, which `weapons` does
-    // not list when there is a gunner; the LAFS rocket run reads the pilot's
-    // and gunner's turrets too. Pylon racks report no ammo through `ammo`, so
-    // a weapon counts as loaded when any loaded magazine feeds it.
+    // `weapons` lists only the gunner's seat on anything that has one. The
+    // LAFS rocket run for helicopters reads the pilot's and gunner's turrets
+    // too; the LAFS_Fixes plane runs read every seat and fire each weapon from
+    // the seat that owns it (two-seat jets like the pook Su-24 hang their
+    // pylons on the back seat). Pylon racks report no ammo through `ammo`, so
+    // a weapon counts as loaded when any loaded magazine feeds it, as the
+    // LAFS_Fixes ammo count does.
     private _weapons = weapons _veh;
-    if (_veh isKindOf "Helicopter") then {
-        _weapons append (_veh weaponsTurret [-1]);
+    private _seats = if (_veh isKindOf "Helicopter") then {
         private _gunner = gunner _veh;
-        if (!isNull _gunner) then {_weapons append (_veh weaponsTurret ((assignedVehicleRole _gunner) param [1,[0]]))};
-        _weapons = _weapons arrayIntersect _weapons;
+        [[-1]] + ([[],[(assignedVehicleRole _gunner) param [1,[0]]]] select !isNull _gunner)
+    } else {
+        [[-1]] + allTurrets [_veh,false]
     };
+    {_weapons append (_veh weaponsTurret _x)} forEach _seats;
+    _weapons = _weapons arrayIntersect _weapons;
     private _loaded = ((magazinesAllTurrets _veh) select {(_x#2) > 0}) apply {_x#0};
     {
         private _weapon = _x;
-        private _feeds = getArray (configFile >> "CfgWeapons" >> _weapon >> "magazines");
+        private _feeds = compatibleMagazines _weapon;
         if (
             (_veh ammo _weapon) <= 0
             && {(_loaded findIf {
@@ -108,6 +115,11 @@ ITW_CLASH_LAFS_fnc_Loadout = {
         private _parents = [configFile >> "CfgWeapons" >> _weapon,true] call BIS_fnc_returnParents;
         private _magazines = getArray (configFile >> "CfgWeapons" >> _weapon >> "magazines");
         private _ammo = _magazines apply {getText (configFile >> "CfgMagazines" >> _x >> "ammo")};
+        // A drop tank's ammo inherits BombCore and does no damage; LAFS_Fixes
+        // leaves such stores out of a run, so they are not weapons here either.
+        if ((_ammo findIf {
+            ((getNumber (configFile >> "CfgAmmo" >> _x >> "hit")) + (getNumber (configFile >> "CfgAmmo" >> _x >> "indirectHit"))) >= 5
+        }) < 0) then {continue};
         private _locks = (_ammo findIf {
             private _a = configFile >> "CfgAmmo" >> _x;
             getNumber (_a >> "airLock") == 2
@@ -142,21 +154,49 @@ ITW_CLASH_LAFS_fnc_Loadout = {
 ITW_CLASH_LAFS_fnc_Mission = {
     params ["_veh"];
     if (isNull _veh || {!alive _veh}) exitWith {""};
+    private _noFire = ITW_CLASH_LAFSNoFire getOrDefault [typeOf _veh,[]];
     private _has = [_veh] call ITW_CLASH_LAFS_fnc_Loadout;
     private _mission = "";
     if (_veh isKindOf "Plane") then {
         _mission = switch (true) do {
-            case (_has get "bombs"): {"PlaneBomb"};
-            case (_has get "rockets"): {"PlaneRockets"};
-            case (_has get "guns"): {"PlaneGun"};
+            case (_has get "bombs" && {!("PlaneBomb" in _noFire)}): {"PlaneBomb"};
+            case (_has get "rockets" && {!("PlaneRockets" in _noFire)}): {"PlaneRockets"};
+            case (_has get "guns" && {!("PlaneGun" in _noFire)}): {"PlaneGun"};
             default {""};
         };
     } else {
-        if (_veh isKindOf "Helicopter" && {_has get "rockets"} && {!(_has get "guidedAT")}) then {
+        if (
+            _veh isKindOf "Helicopter"
+            && {_has get "rockets"}
+            && {!(_has get "guidedAT")}
+            && {!("HeliRockets" in _noFire)}
+        ) then {
             _mission = "HeliRockets";
         };
     };
     _mission
+};
+
+/*
+    Aircraft LAFS flew but could not fire: class -> runs it fired nothing on.
+    The 2026-11-03 game's pook Su-24 flew a LAFS bomb run and dropped nothing:
+    its pylons are the navigator's, and LAFS fired every plane run from the
+    pilot's seat. LAFS_Fixes now fires from the seat that owns the weapon; for
+    anything else LAFS cannot fire, a run that ends with nothing fired, the
+    aircraft alive and its target still there adds the class here, so from
+    then on it flies the C.L.A.S.H. or HAL path instead.
+*/
+ITW_CLASH_LAFS_fnc_LearnNoFire = {
+    params ["_veh","_mission","_why","_shots","_target"];
+    if (_why isNotEqualTo "done" || {_shots > 0} || {isNull _veh} || {!alive _veh}) exitWith {false};
+    if (_target isEqualType objNull && {isNull _target || {!alive _target}}) exitWith {false};
+    private _class = typeOf _veh;
+    private _missions = ITW_CLASH_LAFSNoFire getOrDefault [_class,[]];
+    if (_mission in _missions) exitWith {false};
+    _missions pushBack _mission;
+    ITW_CLASH_LAFSNoFire set [_class,_missions];
+    ["no-fire-learned",[_class,_mission]] call ITW_CLASH_LAFS_fnc_Log;
+    true
 };
 
 ITW_CLASH_LAFS_fnc_Function = {
@@ -235,6 +275,7 @@ ITW_CLASH_LAFS_fnc_Fly = {
     if (!scriptDone _handle) then {terminate _handle};
     private _shots = _veh getVariable ["ITW_CLASH_LAFSShots",0];
     if (!isNull _veh) then {_veh removeEventHandler ["Fired",_fired]};
+    [_veh,_mission,_why,_shots,_target] call ITW_CLASH_LAFS_fnc_LearnNoFire;
     [_why,_shots]
 };
 
