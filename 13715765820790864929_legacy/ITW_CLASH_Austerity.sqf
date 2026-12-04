@@ -4,7 +4,7 @@ if (!isServer) exitWith {false};
 if (missionNamespace getVariable ["ITW_CLASH_AusterityStarted",false]) exitWith {true};
 
 ITW_CLASH_AusterityStarted = true;
-ITW_CLASH_AusterityVersion = 3;
+ITW_CLASH_AusterityVersion = 4;
 
 /*
     Austerity: the server's ledger behind the reward HUD.
@@ -111,6 +111,15 @@ ITW_CLASH_Austerity_fnc_SweepJobs = {
     } forEach (keys ITW_CLASH_PlayerJobs);
 };
 
+// Lifts HAL queued for a player carrier, recorded by the transport bridge.
+ITW_CLASH_Austerity_fnc_SweepHALLifts = {
+    if (isNil "ITW_CLASH_PlayerTransportDeliveries") exitWith {};
+    {
+        [_x,_y,ITW_CLASH_AusterityJobPay getOrDefault ["TRANSPORT_LIFT",0]] call
+            ITW_CLASH_Austerity_fnc_PayOnce;
+    } forEach ITW_CLASH_PlayerTransportDeliveries;
+};
+
 ITW_CLASH_Austerity_fnc_SweepRescues = {
     if (isNil "ITW_CLASH_PlayerDemands") exitWith {};
     {
@@ -196,12 +205,13 @@ addMissionEventHandler ["EntityKilled",{_this call ITW_CLASH_Austerity_fnc_OnKil
     while {isNil "ITW_GameOver" || {!ITW_GameOver}} do {
         call ITW_CLASH_Austerity_fnc_SweepJobs;
         call ITW_CLASH_Austerity_fnc_SweepRescues;
+        call ITW_CLASH_Austerity_fnc_SweepHALLifts;
         sleep ITW_CLASH_AusterityPoll;
     };
 };
 
 diag_log format [
-    "CLASH BOOT | austerity-ready | version=%1 wallet=per-player persistence=session-only rescuePay=%2 manBounty=%3 storeLinked=false",
+    "CLASH BOOT | austerity-ready | version=%1 wallet=per-player persistence=session-only rescuePay=%2 manBounty=%3 storeLinked=false halLifts=true",
     ITW_CLASH_AusterityVersion,
     ITW_CLASH_AusterityRescuePay,
     ITW_CLASH_AusterityBountyMan

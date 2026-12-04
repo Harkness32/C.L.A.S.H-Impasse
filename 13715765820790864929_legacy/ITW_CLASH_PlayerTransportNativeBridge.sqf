@@ -3,7 +3,7 @@
 if (!isServer) exitWith {false};
 if (isNil "ITW_AllyLoadIntoVehManager" || {isNil "ITW_AllyLoadGrpIntoVeh"}) exitWith {false};
 
-ITW_CLASH_PlayerTransportNativeBridgeVersion = 8;
+ITW_CLASH_PlayerTransportNativeBridgeVersion = 9;
 ITW_CLASH_PlayerTransport_fnc_NativeLoadIntoVehManager = ITW_AllyLoadIntoVehManager;
 ITW_CLASH_PlayerTransport_fnc_NativeLoadGrpIntoVeh = ITW_AllyLoadGrpIntoVeh;
 
@@ -241,6 +241,59 @@ ITW_CLASH_PlayerTransport_fnc_EnsureRetaskLock = {
 // to expose embarked infantry to attack/recon/defense planning. If a contract
 // end is observed while any living cargo remains linked to the carrier, retain
 // both the contract and lock and complete retirement only after physical unlink.
+/*
+    A lift HAL queued pays its pilot the same as one the pilot asked for.
+
+    Austerity paid TRANSPORT_LIFT only for the task-menu request, which takes
+    its squad off HAL. A lift HAL itself queued for a player carrier finished
+    here and told no one, so the pilot earned nothing (2026-11-07 20:44, Alpha
+    1-6 landed by a player UH-1Y). The delivery is HAL's own: SCargo cleared
+    its pending flag with the squad seated. The squad has to be alive and either
+    near its destination or well on the way to it, so a lift that turned back
+    home does not pay. The players crewing the carrier are the roster.
+*/
+ITW_CLASH_PlayerTransportDeliveries = createHashMap;
+ITW_CLASH_PlayerTransportDeliveryRadius = missionNamespace getVariable [
+    "ITW_CLASH_PlayerTransportDeliveryRadius",1500
+];
+ITW_CLASH_PlayerTransportDeliveryGain = missionNamespace getVariable [
+    "ITW_CLASH_PlayerTransportDeliveryGain",1000
+];
+
+ITW_CLASH_PlayerTransport_fnc_RecordDelivery = {
+    params ["_group","_contract","_carrier","_contractId"];
+    private _living = (units _group) select {alive _x};
+    if (_living isEqualTo []) exitWith {false};
+    private _destination = _contract getOrDefault ["destination",[]];
+    private _from = _contract getOrDefault ["embarkedFrom",[]];
+    if (_destination isEqualTo [] || {_from isEqualTo []}) exitWith {false};
+    private _here = getPosATL (_living#0);
+    private _left = _here distance2D _destination;
+    private _gained = (_from distance2D _destination) - _left;
+
+    private _crew = [];
+    {
+        if (isPlayer _x && {!(_x in units _group)}) then {
+            _crew pushBackUnique [getPlayerUID _x,name _x];
+        };
+    } forEach (
+        (units (_contract getOrDefault ["carrierGroup",grpNull]))
+        + (if (isNull _carrier) then {[]} else {crew _carrier})
+    );
+    if (_crew isEqualTo []) exitWith {false};
+
+    private _delivered = _left <= ITW_CLASH_PlayerTransportDeliveryRadius
+        || {_gained >= ITW_CLASH_PlayerTransportDeliveryGain};
+    ["hal-lift-delivery",[
+        _contractId,
+        [_group] call ITW_CLASH_PlayerTransport_fnc_GroupId,
+        _delivered,round _left,round _gained,_crew apply {_x#1}
+    ]] call ITW_CLASH_PlayerTransport_fnc_Log;
+    if (!_delivered) exitWith {false};
+    ITW_CLASH_PlayerTransportDeliveries set [_contractId,_crew];
+    true
+};
+
 ITW_CLASH_PlayerTransport_fnc_EndObservedHALContract = {
     params ["_group","_contractId",["_reason","hal-scargo-ended"]];
     if (isNull _group) exitWith {false};
@@ -322,6 +375,13 @@ ITW_CLASH_PlayerTransport_fnc_EndObservedHALContract = {
         [_group] call ITW_CLASH_PlayerTransport_fnc_ClearRetaskLock;
     };
     _group setVariable ["ITW_CLASH_PlayerTransportContract",nil];
+    if (
+        _state isEqualTo "EMBARKED"
+        && {(_reason find "hal-scargo-pending-cleared") == 0}
+    ) then {
+        [_group,_contract,_carrier,_contractId] call
+            ITW_CLASH_PlayerTransport_fnc_RecordDelivery;
+    };
 
     ["hal-contract-ended",[
         _contractId,
@@ -424,6 +484,7 @@ ITW_CLASH_PlayerTransport_fnc_MonitorObservedHALContract = {
         }) then {
             _contract set ["state","EMBARKED"];
             _contract set ["embarkedAt",time];
+            _contract set ["embarkedFrom",getPosATL _carrier];
             _contract set ["expiresAt",time + ITW_CLASH_PlayerTransportContractLifetime];
             _group setVariable ["ITW_CLASH_PlayerTransportContract",_contract];
             [_group,_carrier,_contractId] call
@@ -606,7 +667,7 @@ private _managerFinal = ["ITW_AllyLoadIntoVehManager"] call SKL_fnc_CompileFinal
 private _loadFinal = ["ITW_AllyLoadGrpIntoVeh"] call SKL_fnc_CompileFinal;
 
 diag_log format [
-    "CLASH BOOT | player-transport-native-bridge-ready | version=%1 manager=%2 loader=%3 halPhysicalExecutor=true nativeITWFerryPreserved=false ambientProximityFerry=false unsolicitedPlayerPickup=false collisionSuppression=true proximityCreatesHALJob=false contractEndUnlockSeparated=true retaskLockReconciled=true itwPassengerStateBridge=true nativePlayerParadrop=true",
+    "CLASH BOOT | player-transport-native-bridge-ready | version=%1 manager=%2 loader=%3 halPhysicalExecutor=true nativeITWFerryPreserved=false ambientProximityFerry=false unsolicitedPlayerPickup=false collisionSuppression=true proximityCreatesHALJob=false contractEndUnlockSeparated=true retaskLockReconciled=true itwPassengerStateBridge=true nativePlayerParadrop=true halLiftsPay=true",
     ITW_CLASH_PlayerTransportNativeBridgeVersion,_managerFinal,_loadFinal
 ];
 _managerFinal && _loadFinal

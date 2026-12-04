@@ -33,7 +33,7 @@ def test_scargo_really_has_no_check_on_the_squad_while_it_waits():
 
 
 def test_a_lost_squad_releases_its_carrier_through_scargos_own_exit():
-    assert "ITW_CLASH_PlayerTransportNativeBridgeVersion = 8;" in BRIDGE
+    assert "ITW_CLASH_PlayerTransportNativeBridgeVersion = 9;" in BRIDGE
     assert '_carrierGroup setVariable ["CargoM" + str _carrierGroup,false];' in BRIDGE
     assert '_reason isEqualTo "cargo-group-lost" && {alive _lastCarrier}' in BRIDGE
     release = BRIDGE.index("[_lastCarrier,_name] call ITW_CLASH_PlayerTransport_fnc_ReleaseCarrier;")
