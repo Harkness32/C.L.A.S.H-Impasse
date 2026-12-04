@@ -173,5 +173,8 @@ def test_the_rest_of_the_doctrine_still_applies_either_way():
     body = code_only(function_body(text("ITW_CLASH_CommanderParity.sqf"),
                                    "ITW_CLASH_CommanderParity_Anchor_fnc_ApplyCommanderDoctrine"))
     tail = body[body.index("if (!_colossusOwns) then {"):]
-    for key in ("RydHQ_Berserk", "RydHQ_AttackAlways", "RydHQ_IdleDef", "RydHQ_CRDefRes"):
+    # Since CommanderParity v5 they go through SetValue, which writes the
+    # side's global too, so they are named by suffix.
+    assert "ITW_CLASH_CommanderParity_fnc_SetValue" in tail
+    for key in ('["Berserk",false]', '["AttackAlways",false]', '["IdleDef",true]', '["CRDefRes",'):
         assert key in tail, key

@@ -360,6 +360,20 @@ actually help HAL answer an enemy-air deficit, only a ground-support one.
 Fixed by registering into both (same dual-registration shape as
 `LOGISTICS_AMMO`/`AIR`'s `AmmoDrop`+`AirG`).
 
+**Both registrations lasted one cycle (fixed 2026-11-23).** HAL's situation
+report copies `RydHQ_RCAS` and `RydHQ_RCAP` back from the side's globals every
+cycle, and `ForceGeneration` wrote only the commander, so a bought CAS jet was
+HAL's CAS until the next situation report. BLUFOR had a second cause:
+`HQSitRepB.sqf:454,456` guard the globals with `isNil "RydHQB_RCASB"` and
+`isNil "RydHQB_RCAPB"`, names nothing defines, so both lists were emptied every
+cycle however they were written. ForceGeneration v6 writes through
+`CommanderParity_fnc_SetConstraintMembership`, and CommanderParity v5 defines
+the two guard names. The same pass moved GTFO's withdrawal rally point and the
+commander doctrine flags to the new `CommanderParity_fnc_SetValue`, which
+writes a single value to the commander and the global together.
+`tests/test_sitrep_reset_writes.py` reads HAL's reset list from `HQSitRepB.sqf`
+and fails on any new commander-only write to it.
+
 **Deliberately not covered, not an oversight:**
 - `Recon` — its pool is `SNP+INF` only, no vehicle capability applies to it.
 - `Naval` — its pool is `allNaval` only, and no `NAVAL` capability/provider

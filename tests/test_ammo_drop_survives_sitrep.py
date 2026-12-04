@@ -37,7 +37,7 @@ def test_the_parity_helper_writes_the_commander_and_the_global():
 def test_a_provided_ammo_helicopter_is_written_through():
     gen = code("ITW_CLASH_ForceGeneration.sqf")
     assert f"[_group,[\"AmmoDrop\"],true] call {PARITY};" in gen
-    assert "ITW_CLASH_ForceGenerationVersion = 5;" in gen
+    assert "ITW_CLASH_ForceGenerationVersion = 6;" in gen
     assert "ammoDropGlobal=true" in gen
 
 

@@ -1,7 +1,7 @@
 #include "defines.hpp"
 
 if (!isServer) exitWith {false};
-ITW_CLASH_GTFOBookkeepingVersion = 3;
+ITW_CLASH_GTFOBookkeepingVersion = 4;
 
 /*
     GTFO does not cancel HAL tactics. This patch removes only stale task-list
@@ -107,8 +107,14 @@ ITW_CLASH_GTFO_fnc_RefreshCorridor = {
         ITW_CLASH_GTFO_RestDecoy setPosATL _position;
     };
     if (!isNull ITW_CLASH_HALHQ && {!isNull ITW_CLASH_GTFO_RestDecoy}) then {
-        ITW_CLASH_HALHQ setVariable ["RydHQ_RestDecoy",ITW_CLASH_GTFO_RestDecoy];
-        ITW_CLASH_HALHQ setVariable ["RydHQ_RDChance",100];
+        // Bootstrap can load this before CommanderParity.
+        if (isNil "ITW_CLASH_CommanderParity_fnc_SetValue") then {
+            ITW_CLASH_HALHQ setVariable ["RydHQ_RestDecoy",ITW_CLASH_GTFO_RestDecoy];
+            ITW_CLASH_HALHQ setVariable ["RydHQ_RDChance",100];
+        } else {
+            [ITW_CLASH_HALHQ,"RestDecoy",ITW_CLASH_GTFO_RestDecoy] call ITW_CLASH_CommanderParity_fnc_SetValue;
+            [ITW_CLASH_HALHQ,"RDChance",100] call ITW_CLASH_CommanderParity_fnc_SetValue;
+        };
     };
 
     private _baseIndices = [];

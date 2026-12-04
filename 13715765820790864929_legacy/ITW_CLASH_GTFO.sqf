@@ -2,7 +2,7 @@
 
 if (!isServer) exitWith {false};
 
-ITW_CLASH_GTFOVersion = 4;
+ITW_CLASH_GTFOVersion = 5;
 if (isNil "ITW_CLASH_GTFO_Corridor") then {ITW_CLASH_GTFO_Corridor = []};
 if (isNil "ITW_CLASH_GTFO_CorridorSignature") then {ITW_CLASH_GTFO_CorridorSignature = ""};
 if (isNil "ITW_CLASH_GTFO_ConstraintSignature") then {ITW_CLASH_GTFO_ConstraintSignature = ""};
@@ -95,9 +95,16 @@ ITW_CLASH_GTFO_fnc_RefreshCorridor = {
     // This is HAL's documented native Withdrawal Rally Point interface. C.L.A.S.H.
     // provides the strategic rear point; GoRest remains untouched and owns the
     // tactical withdrawal around that point.
+    // v5: through the global too; SitRep resets both every cycle.
     if (!isNull ITW_CLASH_HALHQ && {!isNull ITW_CLASH_GTFO_RestDecoy}) then {
-        ITW_CLASH_HALHQ setVariable ["RydHQ_RestDecoy",ITW_CLASH_GTFO_RestDecoy];
-        ITW_CLASH_HALHQ setVariable ["RydHQ_RDChance",100];
+        // Bootstrap can load this before CommanderParity.
+        if (isNil "ITW_CLASH_CommanderParity_fnc_SetValue") then {
+            ITW_CLASH_HALHQ setVariable ["RydHQ_RestDecoy",ITW_CLASH_GTFO_RestDecoy];
+            ITW_CLASH_HALHQ setVariable ["RydHQ_RDChance",100];
+        } else {
+            [ITW_CLASH_HALHQ,"RestDecoy",ITW_CLASH_GTFO_RestDecoy] call ITW_CLASH_CommanderParity_fnc_SetValue;
+            [ITW_CLASH_HALHQ,"RDChance",100] call ITW_CLASH_CommanderParity_fnc_SetValue;
+        };
     };
 
     private _baseIndices = [];

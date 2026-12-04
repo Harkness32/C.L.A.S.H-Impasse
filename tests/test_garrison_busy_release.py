@@ -363,7 +363,7 @@ def test_hal_source_is_not_edited_or_patched_for_this():
 
 def test_the_boot_lines_say_the_fix_is_loaded():
     source = parity()
-    assert "ITW_CLASH_CommanderParityVersion = 4;" in source
+    assert "ITW_CLASH_CommanderParityVersion = 5;" in source
     assert "garrisonRelease=true garrisonBusyProbe=%3" in source
     runtime = gtfo()
     assert "ITW_CLASH_GTFORuntimeVersion = 5;" in runtime

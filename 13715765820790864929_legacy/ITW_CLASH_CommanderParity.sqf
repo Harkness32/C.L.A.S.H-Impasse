@@ -7,7 +7,7 @@ if (missionNamespace getVariable ["ITW_CLASH_CommanderParityStarted",false]) exi
 
 ITW_CLASH_CommanderParityStarted = true;
 ITW_CLASH_CommanderParityReady = false;
-ITW_CLASH_CommanderParityVersion = 4;
+ITW_CLASH_CommanderParityVersion = 5;
 ITW_CLASH_CommanderParity_AnchorReady = false;
 
 /*
@@ -112,6 +112,32 @@ ITW_CLASH_CommanderParity_fnc_SetConstraintMembership = {
     } forEach _suffixes;
     true
 };
+
+/*
+    v5. The same projection for a single value (a flag, a ratio, an object):
+    the commander's variable and the side's global together, so SitRep's
+    rewrite keeps it. Without a commander or a side it writes nothing.
+*/
+ITW_CLASH_CommanderParity_fnc_SetValue = {
+    params ["_hq","_suffix","_value"];
+    if (isNull _hq) exitWith {false};
+    private _prefix = [side _hq] call ITW_CLASH_CommanderParity_fnc_GlobalPrefixForSide;
+    if (_prefix isEqualTo "") exitWith {false};
+    _hq setVariable ["RydHQ_" + _suffix,_value];
+    missionNamespace setVariable [_prefix + _suffix,_value];
+    true
+};
+
+/*
+    v5. HQSitRepB guards RydHQB_RCAS and RydHQB_RCAP with isNil checks on
+    RydHQB_RCASB and RydHQB_RCAPB (HQSitRepB.sqf:454,456), names nothing ever
+    defines, so it empties both lists every cycle and BLUFOR's bought CAS
+    never stays HAL's CAS. Defining the two names lets the real lists stand.
+*/
+if (isNil "RydHQB_RCASB") then {RydHQB_RCASB = true};
+if (isNil "RydHQB_RCAPB") then {RydHQB_RCAPB = true};
+if (isNil "RydHQB_RCAS") then {RydHQB_RCAS = []};
+if (isNil "RydHQB_RCAP") then {RydHQB_RCAP = []};
 
 ITW_CLASH_CommanderParity_fnc_ReconcileConstraintMembership = {
     params ["_side",["_suffixes",[]],["_previous",[]],["_current",[]]];
@@ -788,13 +814,16 @@ ITW_CLASH_CommanderParity_Anchor_fnc_ApplyCommanderDoctrine = {
         RydHQB_Order = _order;
         _hq setVariable ["RydHQ_Order",_order];
     };
-    _hq setVariable ["RydHQ_Berserk",false];
-    _hq setVariable ["RydHQ_AttackAlways",false];
-    _hq setVariable ["RydHQ_IdleDef",true];
-    _hq setVariable ["RydHQ_DefendObjectives",1];
-    _hq setVariable [
-        "RydHQ_CRDefRes",
-        missionNamespace getVariable ["ITW_CLASH_ReserveRatio",0.20]
+    // v5: through the global as well. SitRep put the boot values back each
+    // cycle, and the reserve ratio flapped between the boot 0.15 and this.
+    {
+        [_hq,_x#0,_x#1] call ITW_CLASH_CommanderParity_fnc_SetValue;
+    } forEach [
+        ["Berserk",false],
+        ["AttackAlways",false],
+        ["IdleDef",true],
+        ["DefendObjectives",1],
+        ["CRDefRes",missionNamespace getVariable ["ITW_CLASH_ReserveRatio",0.20]]
     ];
     true
 };

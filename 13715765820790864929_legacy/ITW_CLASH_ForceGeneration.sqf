@@ -3,7 +3,7 @@
 if (!isServer) exitWith {false};
 if (missionNamespace getVariable ["ITW_CLASH_ForceGenerationReady",false]) exitWith {true};
 
-ITW_CLASH_ForceGenerationVersion = 5;
+ITW_CLASH_ForceGenerationVersion = 6;
 ITW_CLASH_ArtilleryMinimumPerSide = missionNamespace getVariable [
     "ITW_CLASH_ArtilleryMinimumPerSide",1
 ];
@@ -527,6 +527,11 @@ ITW_CLASH_Generation_fnc_RegisterAsset = {
             private _rcap = +(_hq getVariable ["RydHQ_RCAP",[]]);
             _rcap pushBackUnique _group;
             _hq setVariable ["RydHQ_RCAP",_rcap];
+            // v6: HAL resets both from the side's global every situation
+            // report, so a commander-only entry lasted one cycle.
+            if (!isNil "ITW_CLASH_CommanderParity_fnc_SetConstraintMembership") then {
+                [_group,["RCAS","RCAP"],true] call ITW_CLASH_CommanderParity_fnc_SetConstraintMembership;
+            };
             private _air = +(_hq getVariable ["RydHQ_AirG",[]]);
             _air pushBackUnique _group;
             _hq setVariable ["RydHQ_AirG",_air];
@@ -988,6 +993,9 @@ ITW_CLASH_Generation_fnc_ETBRegisterAsset = {
                 _pool pushBackUnique _group;
                 _hq setVariable [_x,_pool];
             } forEach ["RydHQ_RCAS","RydHQ_AirG"];
+            if (!isNil "ITW_CLASH_CommanderParity_fnc_SetConstraintMembership") then {
+                [_group,["RCAS"],true] call ITW_CLASH_CommanderParity_fnc_SetConstraintMembership;
+            };
         };
         case "CAP_AIRCRAFT": {
             // RCAP is what HAL's own "Air" dispatch draws on, RCAS so the
@@ -997,6 +1005,9 @@ ITW_CLASH_Generation_fnc_ETBRegisterAsset = {
                 _pool pushBackUnique _group;
                 _hq setVariable [_x,_pool];
             } forEach ["RydHQ_RCAP","RydHQ_RCAS","RydHQ_AirG"];
+            if (!isNil "ITW_CLASH_CommanderParity_fnc_SetConstraintMembership") then {
+                [_group,["RCAP","RCAS"],true] call ITW_CLASH_CommanderParity_fnc_SetConstraintMembership;
+            };
         };
         // SPAA: no pool of ours. HAL's own classification files it at its
         // next cycle, as it does an Impasse-spawned one.
