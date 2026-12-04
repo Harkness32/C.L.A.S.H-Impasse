@@ -1,8 +1,10 @@
+#include "defines.hpp"
+
 if (!isServer) exitWith {false};
 if (missionNamespace getVariable ["ITW_CLASH_CombatDiagnosticsStarted",false]) exitWith {true};
 
 ITW_CLASH_CombatDiagnosticsStarted = true;
-ITW_CLASH_CombatDiagnosticsVersion = 4;
+ITW_CLASH_CombatDiagnosticsVersion = 5;
 ITW_CLASH_CombatDiagnosticsEnabled = true;
 ITW_CLASH_CombatDiagnosticsPollInterval = 1.5;
 ITW_CLASH_CombatDiagnosticsContactRadius = 200;
@@ -458,6 +460,99 @@ ITW_CLASH_Diag_fnc_DumpAll = {
     true
 };
 
+/*
+    v5. One line per destroyed AI vehicle (docs/PROSECUTE_DESIGN.md, section 8).
+
+    Hark, 2026-12-04, on vehicles that "hail mary themselves into the front
+    lines": nothing in the logs said where a vehicle was when it died, what
+    killed it or from how far, so five explanations fitted the deaths equally
+    well: RED hunting, HAL's 500 m and 250 m attack waypoints, capture orders
+    into towns, the route to the attack point, or plain attrition. This line
+    separates them:
+
+      [class, side, group, position, crew alive,
+       killer class, killer side, killer distance,
+       waypoint index, waypoint type, waypoint combat mode, group combat mode,
+       distance to that waypoint,
+       Busy, capturing, defending, withdrawing, distance to HAL's attack target,
+       inside the commander's front, distance to the front's centre,
+       distance to the nearest active objective, speed]
+
+    -1 is "unknown". A vehicle whose crew bailed out or died first has no group
+    and logs "<no-crew>". Player-crewed vehicles are left out.
+*/
+ITW_CLASH_CombatDiagnosticsVehicleDeaths = missionNamespace getVariable [
+    "ITW_CLASH_CombatDiagnosticsVehicleDeaths",true
+];
+
+ITW_CLASH_Diag_fnc_VehicleDeath = {
+    params ["_killed","_killer","_instigator"];
+    if (isNull _killed || {!(_killed isKindOf "LandVehicle" || {_killed isKindOf "Air"} || {_killed isKindOf "Ship"})}) exitWith {false};
+
+    private _group = grpNull;
+    {
+        if (!isNull group _x) exitWith {_group = group _x};
+    } forEach (crew _killed);
+    if (!isNull _group && {((units _group) findIf {isPlayer _x}) >= 0}) exitWith {false};
+
+    private _pos = getPosATL _killed;
+    private _shooter = if (isNull _instigator) then {effectiveCommander _killer} else {_instigator};
+    private _shooterVehicle = vehicle _shooter;
+    private _killerInfo = if (isNull _shooter || {_shooterVehicle isEqualTo _killed}) then {
+        ["<none>","",-1]
+    } else {
+        [typeOf _shooterVehicle,str side group _shooter,round (_shooterVehicle distance _killed)]
+    };
+
+    private _wp = [_group] call ITW_CLASH_Diag_fnc_Waypoint;
+    private _wpPos = _wp#5;
+    private _gid = str _group;
+    private _target = if (isNull _group) then {objNull} else {_group getVariable ["RydHQ_WaitingTarget",objNull]};
+    private _order = if (isNull _group) then {[false,false,false,false]} else {[
+        _group getVariable ["Busy" + _gid,false],
+        _group getVariable ["Capt" + _gid,false],
+        _group getVariable ["Defending",false],
+        _group getVariable ["ITW_CLASH_Withdrawing",false]
+    ]};
+
+    private _hq = [_group] call ITW_CLASH_Diag_fnc_HQ;
+    private _front = if (isNull _hq) then {locationNull} else {_hq getVariable ["RydHQ_Front",locationNull]};
+
+    private _objective = -1;
+    if (!isNil "ITW_CLASH_Generation_fnc_ActiveObjectiveIds" && {!isNil "ITW_Objectives"}) then {
+        {
+            if (_x < 0 || {_x >= count ITW_Objectives}) then {continue};
+            private _d = round (_pos distance2D ((ITW_Objectives#_x)#ITW_OBJ_POS));
+            if (_objective < 0 || {_d < _objective}) then {_objective = _d};
+        } forEach (call ITW_CLASH_Generation_fnc_ActiveObjectiveIds);
+    };
+
+    ["vehicle-death",[
+        typeOf _killed,
+        if (isNull _group) then {""} else {str side _group},
+        if (isNull _group) then {"<no-crew>"} else {[_group] call ITW_CLASH_Diag_fnc_GroupId},
+        [round (_pos#0),round (_pos#1)],
+        {alive _x} count crew _killed
+    ] + _killerInfo + [
+        _wp#0,_wp#1,_wp#3,
+        if (isNull _group) then {""} else {combatMode _group},
+        if (_wpPos isEqualTo []) then {-1} else {round (_pos distance2D _wpPos)}
+    ] + _order + [
+        if (isNull _target || {!alive _target}) then {-1} else {round (_pos distance2D _target)},
+        !isNull _front && {_pos in _front},
+        if (isNull _front) then {-1} else {round (_pos distance2D (locationPosition _front))},
+        _objective,
+        round (speed _killed)
+    ]] call ITW_CLASH_Diag_fnc_Log;
+    true
+};
+
+if (ITW_CLASH_CombatDiagnosticsVehicleDeaths) then {
+    addMissionEventHandler ["EntityKilled",{
+        if (ITW_CLASH_CombatDiagnosticsEnabled) then {_this call ITW_CLASH_Diag_fnc_VehicleDeath};
+    }];
+};
+
 [] spawn {
     scriptName "ITW_CLASH_CombatDiagnostics";
     private _lastHQ = -1e10;
@@ -473,12 +568,13 @@ ITW_CLASH_Diag_fnc_DumpAll = {
     };
 
     diag_log format [
-        "CLASH BOOT | combat-diagnostics-ready | version=%1 observerOnly=true poll=%2 contactRadius=%3 pairCooldown=%4 hqInterval=%5 detectionIndependent=true halContactCorrelation=true hqCycle=both-commanders",
+        "CLASH BOOT | combat-diagnostics-ready | version=%1 observerOnly=true poll=%2 contactRadius=%3 pairCooldown=%4 hqInterval=%5 detectionIndependent=true halContactCorrelation=true hqCycle=both-commanders vehicleDeathLog=%6",
         ITW_CLASH_CombatDiagnosticsVersion,
         ITW_CLASH_CombatDiagnosticsPollInterval,
         ITW_CLASH_CombatDiagnosticsContactRadius,
         ITW_CLASH_CombatDiagnosticsPairCooldown,
-        ITW_CLASH_CombatDiagnosticsHQInterval
+        ITW_CLASH_CombatDiagnosticsHQInterval,
+        ITW_CLASH_CombatDiagnosticsVehicleDeaths
     ];
 
     while {isNil "ITW_GameOver" || {!ITW_GameOver}} do {

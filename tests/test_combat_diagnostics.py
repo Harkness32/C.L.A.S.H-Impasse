@@ -157,7 +157,7 @@ def test_groups_are_checked_against_their_own_commander():
     # 2026-09-26 run: all 47 WEST groups logged RydHQ_Friends false because
     # exitWith inside `then` fell through to ITW_CLASH_HALHQ (the GUER commander).
     source = diag()
-    assert "ITW_CLASH_CombatDiagnosticsVersion = 4;" in source
+    assert "ITW_CLASH_CombatDiagnosticsVersion = 5;" in source
     hq = source[source.index("ITW_CLASH_Diag_fnc_HQ = {"):]
     hq = hq[:hq.index("\n};")]
     assert "exitWith" not in hq
