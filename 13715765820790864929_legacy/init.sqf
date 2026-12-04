@@ -378,6 +378,21 @@ if (isServer) then {
             } else {
                 diag_log "CLASH BOOT | WARNING | hal-soft-armor-fix-missing | soft vehicles keep driving at armor";
             };
+            // HAL plans once per cycle, and its cycle grows 5 s per group (four
+            // to five minutes in a full game); this caps it. Scheduled, and
+            // after the native SF fix, which edits the same function.
+            if (fileExists "ITW_CLASH_HALCycleCap.sqf") then {
+                [] execVM "ITW_CLASH_HALCycleCap.sqf";
+            } else {
+                diag_log "CLASH BOOT | WARNING | hal-cycle-cap-missing | HAL keeps its own cycle";
+            };
+            // HAL shares contacts only from the list it rebuilds once a cycle;
+            // this shares what groups know now, on HAL's own 20 s clock.
+            if (fileExists "ITW_CLASH_ContactRelay.sqf") then {
+                [] execVM "ITW_CLASH_ContactRelay.sqf";
+            } else {
+                diag_log "CLASH BOOT | WARNING | contact-relay-missing | contacts wait for HAL's cycle";
+            };
             if (fileExists "ITW_CLASH_HALCargoDiceFix.sqf") then {
                 [] execVM "ITW_CLASH_HALCargoDiceFix.sqf";
             } else {

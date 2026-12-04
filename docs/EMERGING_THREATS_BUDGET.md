@@ -163,6 +163,8 @@ groups and 4.2 at 40. A flat three-minute timer would be *shorter than one
 cycle* in a large game, so a route could reopen before HAL had a chance to look
 again. HAL publishes the figure as `RydHQ_myDelay`; that is what gets read,
 so the timers follow the commander's reflex and comms delay too.
+Since 2026-11-06 `ITW_CLASH_HALCycleCap.sqf` caps that wait at 120 s, so a cycle
+is at most two minutes and the mobile-AA closure rests on its 8-minute floor.
 
 | Threat | Rule |
 | --- | --- |

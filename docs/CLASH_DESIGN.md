@@ -867,6 +867,8 @@ Tuning worth knowing about:
 | `ITW_CLASH_ColossusOrderDwell` | 120 s | twice the poll, so feasibility cannot flap the order |
 | `ITW_CLASH_SpotTimeMin/Max` | 0.6 / 0.8 | rolled per unit, so a side's reaction time is a spread rather than a constant |
 | `RydxHQ_NEAware` | 1500 | set by C.L.A.S.H.; widens what a commander counts as a near enemy |
+| `ITW_CLASH_HALCycleCap` | 120 s | caps HAL's wait between planning passes (stock is groups × 5 + more, 220-290 s for a full US side); `ITW_CLASH_HALCycleCapActive = 1e10` turns it off live |
+| `ITW_CLASH_ContactRelayPeriod` | 20 s | what any AI group knows (knowsAbout ≥ 0.05) is revealed at level 2 to the side's AI groups within `NEAware`, instead of waiting for HAL's next pass; player groups are left out |
 | `ITW_CLASH_RoadDistanceMaxNodes` | 300 | a floor now; the budget scales at `NodesPerMetre` (0.35) capped at 2000, because 300 could not reach 2.2 km |
 | `ITW_CLASH_AirPictureObservedRadius` | 800 | decides whether a corridor is honestly `UNKNOWN` |
 
